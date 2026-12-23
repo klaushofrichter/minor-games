@@ -1,0 +1,7 @@
+# The browser checks and the CI job (shard) each runs in. Every check script in scripts/e2e is in exactly one shard
+# (tests/e2e-shards.test.ts); .github/workflows/checks.yml's e2e-shard matrix lists exactly these shard numbers.
+# One shard is enough: together they take about three minutes (seconds measured on GitHub's machines in extra-games).
+# check            shard   seconds
+mexican_train      1     #  96,  78
+last_card          1     #  62,  65
+liars_dice         1     #  33,  26

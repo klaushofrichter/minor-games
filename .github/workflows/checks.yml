@@ -1,0 +1,257 @@
+# PR checks: test, e2e, codeql (the cluster repository's baseline, requirements 3 and 5b).
+# Tables get these games from the `production` branch (the console lists klaushofrichter/minor-games@production), so
+# that is the branch to protect with these three contexts. Triggers on PRs to main too, so Dependabot's PRs are checked.
+# Weekly, the same checks run against games-service `main` instead of the pinned ref in games-service.ref: a platform
+# change that would break these games shows up here before it reaches a table.
+name: PR checks
+on:
+  pull_request:
+    branches: [main, production]
+  push:
+    branches: [production]
+  schedule:
+    - cron: "17 11 * * 1" # Mondays, after Dependabot's 06:00 America/Chicago run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read # already-tested.sh: earlier check runs and what they recorded
+  pull-requests: read # already-tested.sh: the PRs that produced main's commits
+
+env:
+  GAMES_SERVICE_REF: ${{ github.event_name == 'schedule' && 'main' || '' }}
+  # Don't test the same code twice (E-079): on a release PR (main into production), `test` and the browser-check
+  # shards report "already tested" and skip their steps when the same Git tree with the same setup (the games-service
+  # commit and which games the checks cover) already passed all of them; anything else runs the full suite. Every run
+  # records its tree and setup. See .github/scripts/already-tested.sh. A PR into main that checks only the games it
+  # changes is not the release's setup (every game). `e2e` collects the shards; `codeql` always runs.
+  GATE_RELEASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'production' }}
+  GATE_CHECKS: test, e2e-shard (1)
+  GATE_RUNS_ANYWAY: codeql, e2e
+  GATE_SETUP_VARS: E2E_SCOPE
+  GATE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  GATE_MAIN: main
+  GATE_BASE: production
+  GATE_GAMES_SERVICE_URL: https://github.com/klaushofrichter/games-service
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the game-version check compares with the branch the PR goes into
+      # On a pull request into main, the soak and the browser checks cover the games it changes, or all of them when it
+      # changes anything else but documentation (E-067). Pull requests into production, pushes, the weekly run and
+      # manual runs check every game.
+      - name: Games to check
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          games=all
+          if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then games="$(.github/scripts/changed-games.sh main)"; fi
+          echo "games: ${games:-none (documentation only)}"
+          echo "games=$games" >> "$GITHUB_OUTPUT"
+      # Records the tree and setup this run tests; on a release PR, says whether they already passed (E-079).
+      - id: gate
+        run: .github/scripts/already-tested.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_CHECK: test
+          E2E_SCOPE: ${{ steps.scope.outputs.games || 'none' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+        if: steps.gate.outputs.tested != 'true'
+      # games-service (public): the runtime, host and SDK the games are tested against.
+      - run: scripts/games-service.sh
+        if: steps.gate.outputs.tested != 'true'
+        env:
+          GAMES_SERVICE_REF: ${{ steps.gate.outputs.games_service || env.GAMES_SERVICE_REF }} # the commit the run records
+      # A game's version changes exactly when its folder does (games-service D-127, E-008).
+      - name: Game versions
+        if: github.event_name == 'pull_request' && steps.gate.outputs.tested != 'true'
+        run: node .games-service/scripts/check-game-versions.ts --base "origin/${{ github.base_ref }}"
+      # Already tested: the version check still runs, as it compares with production, not main. It needs only Node,
+      # so it comes alone from the games-service commit the gate resolved.
+      - name: Game versions (already tested)
+        if: steps.gate.outputs.tested == 'true'
+        env:
+          GS_SHA: ${{ steps.gate.outputs.games_service }}
+        run: |
+          git init -q "$RUNNER_TEMP/gs"
+          git -C "$RUNNER_TEMP/gs" fetch -q --depth 1 --filter=blob:none "$GATE_GAMES_SERVICE_URL" "$GS_SHA"
+          git -C "$RUNNER_TEMP/gs" show FETCH_HEAD:scripts/check-game-versions.ts > "$RUNNER_TEMP/check-game-versions.mts"
+          node "$RUNNER_TEMP/check-game-versions.mts" --base "origin/${{ github.base_ref }}"
+      # The gate's own tests (stub API, local games-service).
+      - run: .github/scripts/already-tested.test.sh
+        if: steps.gate.outputs.tested != 'true'
+      # The pin's refresh (games-service-pin.yml, E-084) against a stub API.
+      - run: .github/scripts/games-service-pin.test.sh
+        if: steps.gate.outputs.tested != 'true'
+      - run: npm test
+        if: steps.gate.outputs.tested != 'true'
+      # noEmit over games, tests and scripts: vitest strips types, so nothing else checks them.
+      - run: npm run typecheck
+        if: steps.gate.outputs.tested != 'true'
+      # Many AI-only games per player count and style, through the host's own simulation loop and import hook.
+      - run: npm run soak -- 200
+        if: steps.scope.outputs.games != '' && steps.gate.outputs.tested != 'true'
+        env:
+          SOAK_GAMES: ${{ steps.scope.outputs.games }}
+        timeout-minutes: 25
+      # Dependabot notices a vulnerable dependency; noticing is not blocking. `high`, so a moderate advisory whose
+      # only fix is a major upgrade cannot wedge unrelated merges.
+      # High-severity advisories stop the job, except the few games-service lets through for a while (its D-305).
+      - run: node .games-service/scripts/npm-audit.mjs
+        if: steps.gate.outputs.tested != 'true'
+
+  # The browser checks in parallel jobs, one per shard of scripts/e2e/shards.txt (balanced by measured durations, E-078);
+  # the `e2e` job below gives branch protection its one context. The list of shard numbers is checked against
+  # shards.txt by tests/e2e-shards.test.ts.
+  e2e-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50 # usually 4–10 min
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # which games a pull request changes, against the branch it goes into
+      # On a pull request into main, the soak and the browser checks cover the games it changes, or all of them when it
+      # changes anything else but documentation (E-067). Pull requests into production, pushes, the weekly run and
+      # manual runs check every game.
+      - name: Games to check
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          games=all
+          if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then games="$(.github/scripts/changed-games.sh main)"; fi
+          echo "games: ${games:-none (documentation only)}"
+          echo "games=$games" >> "$GITHUB_OUTPUT"
+      # Records the tree and setup this run tests; on a release PR, says whether they already passed (E-079).
+      - id: gate
+        run: .github/scripts/already-tested.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_CHECK: e2e-shard (${{ matrix.shard }})
+          E2E_SCOPE: ${{ steps.scope.outputs.games || 'none' }}
+      - uses: actions/setup-node@v7
+        if: steps.gate.outputs.tested != 'true'
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/setup-python@v7
+        if: steps.gate.outputs.tested != 'true'
+        with:
+          python-version: "3.13"
+      - run: npm ci
+        if: steps.gate.outputs.tested != 'true'
+      - run: scripts/games-service.sh
+        if: steps.gate.outputs.tested != 'true'
+        env:
+          GAMES_SERVICE_REF: ${{ steps.gate.outputs.games_service || env.GAMES_SERVICE_REF }} # the commit the run records
+      - run: pip install -r scripts/e2e/requirements.txt
+        if: steps.gate.outputs.tested != 'true'
+      # The browser itself is kept between runs (keyed by the Playwright version); the system packages it needs are not.
+      - uses: actions/cache@v6
+        if: steps.gate.outputs.tested != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('scripts/e2e/requirements.txt') }}
+      - run: python -m playwright install chromium
+        if: steps.gate.outputs.tested != 'true'
+      # Chromium's system libraries and fonts from apt (E-080, E-081, as games-service D-363 and D-375).
+      # apt tries each file again; the install is tried up to three times, 15 and 30 s apart (about 18 minutes at
+      # most). A try ended by its time-out can leave dpkg interrupted and the apt-get it started as root still holding
+      # dpkg's lock: before each retry that apt-get is ended (TERM, then KILL after 10 s; on a slow mirror it went on
+      # downloading for minutes and held the lock through both retries, E-114), dpkg finishes its work
+      # (`dpkg --configure -a`, `apt-get -f install`), and apt waits up to 2 minutes for the lock, well within a try. As root (a self-hosted runner) no sudo. Only this setup
+      # is retried, never a check.
+      - name: Chromium's system dependencies
+        if: steps.gate.outputs.tested != 'true'
+        timeout-minutes: 20
+        run: |
+          SUDO=$([ "$(id -u)" = 0 ] || echo sudo)
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "120";\n' | $SUDO tee /etc/apt/apt.conf.d/80-ci-retries > /dev/null
+          for i in 1 2 3; do
+            if [ "$i" -gt 1 ]; then
+              sleep $(((i - 1) * 15))
+              $SUDO pkill -TERM -x apt-get || true
+              for _ in $(seq 10); do pgrep -x apt-get > /dev/null || break; sleep 1; done
+              $SUDO pkill -KILL -x apt-get || true
+              $SUDO timeout -k 5 90 sh -c 'export DEBIAN_FRONTEND=noninteractive; dpkg --configure -a; apt-get -f install -y' || true
+            fi
+            timeout -k 10 270 python -m playwright install-deps chromium && exit 0
+            echo "::warning::installing Chromium's system dependencies failed (attempt $i of 3)"
+          done
+          exit 1
+      # Logs each check's duration, and writes them to the job's summary.
+      - run: scripts/e2e/run-all.sh e2e-out
+        if: steps.scope.outputs.games != '' && steps.gate.outputs.tested != 'true'
+        env:
+          E2E_GAMES: ${{ steps.scope.outputs.games }}
+          E2E_SHARD: ${{ matrix.shard }}
+        timeout-minutes: 30
+      - if: always() && steps.gate.outputs.tested != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots-${{ matrix.shard }}
+          path: e2e-out
+          retention-days: 14
+
+  # One context named `e2e` for all shards, which is what branch protection requires.
+  e2e:
+    if: always()
+    needs: e2e-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: '[ "$RESULT" = "success" ] || { echo "::error::Browser checks: $RESULT"; exit 1; }'
+
+  codeql-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # usually about 1 min
+    permissions:
+      contents: read
+      security-events: write
+      actions: read # codeql-action reads the run's own metadata; without it: "Resource not accessible by integration"
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/analyze@v4
+        with:
+          # No upload: the gate below decides, with the accepted findings in .github/codeql-accepted.tsv (public since E-017,
+          # so uploading to code scanning would also work).
+          upload: never
+          output: sarif-results
+      # The analyze action never fails the job on findings; this does. Accepted ones: .github/codeql-accepted.tsv.
+      - run: .github/scripts/codeql-gate.sh sarif-results
+
+  # One context named `codeql` for the whole matrix, which is what branch protection requires.
+  codeql:
+    if: always()
+    needs: codeql-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          RESULT: ${{ needs.codeql-scan.result }}
+        run: '[ "$RESULT" = "success" ] || { echo "::error::CodeQL: $RESULT"; exit 1; }'

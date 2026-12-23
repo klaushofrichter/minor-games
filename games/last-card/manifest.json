@@ -1,0 +1,120 @@
+{
+  "id": "last-card",
+  "name": "Last Card",
+  "version": "2026.12.12.1",
+  "sdk": "^0.1",
+  "description": "The card game of colours and numbers for 2 to 8 players. Push a card off the top of your phone onto the pile: match its colour, number or symbol, hit the next player with Skip, Reverse and Draw cards, and play your last card first.",
+  "players": {
+    "min": 2,
+    "max": 8
+  },
+  "turnModel": "sequential",
+  "seatLayouts": [
+    2,
+    4,
+    6,
+    8
+  ],
+  "edges": [
+    "north",
+    "south",
+    "east",
+    "west"
+  ],
+  "seatConstraints": null,
+  "dynamicPlayers": false,
+  "saveGame": false,
+  "settings": [
+    {
+      "key": "target",
+      "type": "int",
+      "min": 50,
+      "max": 500,
+      "step": 50,
+      "default": 200,
+      "label": "Points to win the game"
+    },
+    {
+      "key": "turnSeconds",
+      "type": "int",
+      "min": 0,
+      "max": 120,
+      "step": 5,
+      "default": 30,
+      "label": "Seconds per turn (0 = no limit)"
+    },
+    {
+      "key": "roundSeconds",
+      "type": "int",
+      "min": 2,
+      "max": 60,
+      "step": 2,
+      "default": 12,
+      "label": "Seconds to show the scores after a round"
+    },
+    {
+      "key": "seed",
+      "type": "int",
+      "min": 0,
+      "max": 999999,
+      "default": 0,
+      "label": "Seed for the deals (the same seed deals the same cards)",
+      "random": true
+    },
+    {
+      "key": "tapToPlay",
+      "type": "bool",
+      "default": false,
+      "label": "Tap a card to play it (as well as pushing it off)"
+    }
+  ],
+  "ai": {
+    "supported": true,
+    "options": [
+      {
+        "key": "level",
+        "type": "enum",
+        "values": [
+          "easy",
+          "normal",
+          "hard"
+        ],
+        "default": "normal",
+        "label": "Level",
+        "labels": {
+          "easy": "Easy",
+          "normal": "Normal",
+          "hard": "Hard"
+        },
+        "hints": {
+          "easy": "Plays any card that fits, now and then draws instead, and keeps nothing for later.",
+          "normal": "Hits a nearly finished next player, keeps wilds for later and plays the colour it holds most of.",
+          "hard": "Counts the cards it has seen, remembers who drew on which colour, saves its action cards for the player closest to going out and keeps a wild for its last cards."
+        }
+      }
+    ],
+    "hostConfig": []
+  },
+  "simulation": {
+    "supported": true,
+    "headless": true
+  },
+  "remoteBoardControl": true,
+  "skipTimers": [
+    "next"
+  ],
+  "viewer": {
+    "columns": [
+      {
+        "key": "round",
+        "label": "Round"
+      },
+      {
+        "key": "top",
+        "label": "Top card"
+      }
+    ]
+  },
+  "lobbyButton": "top-right",
+  "permissions": []
+}

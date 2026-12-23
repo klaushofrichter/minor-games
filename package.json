@@ -1,0 +1,22 @@
+{
+  "name": "minor-games",
+  "license": "MIT",
+  "private": true,
+  "description": "Small games for Game Table, tested against games-service and installed on tables through a game service",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "setup": "scripts/games-service.sh",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "soak": "node scripts/soak.ts",
+    "sim:last-card": "node scripts/last-card-sim.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

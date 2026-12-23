@@ -1,0 +1,11 @@
+# Decisions
+
+Product and engineering decisions for this repository, newest last. Older records are not edited. `D-nnn` are records of
+[games-service](https://github.com/klaushofrichter/games-service/blob/main/docs/decisions.md), `E-nnn` of
+[extra-games](https://github.com/klaushofrichter/extra-games/blob/main/docs/decisions.md).
+
+- **M-001 · 2026-12-23 · Klaus** — **Three small games move here from extra-games:** Last Card, Liar's Dice and Mexican Train. Klaus: "they are not that great and may not be played very often". The games come unchanged, with their
+  versions, tests, browser checks and tools; what was decided about them before stays in extra-games' log (E-005, E-020 to E-024, E-029, E-030, E-046, E-050, E-053 to E-055, E-069, E-093 and others), which the code goes on naming.
+  Tables get this repository first, and only then do the games leave extra-games, so no table is without them; while both have a game, a table takes one of them.
+- **M-002 · 2026-12-23 · Klaus** — **The same repository rules as extra-games.** Klaus: "should follow the repository rules … basically the same as we have for extra games". The setup is extra-games': `main` and `production`, the same checks and release workflow, games-service pinned to a production release and refreshed by a daily pull request. One browser-check job instead of four. That is the cluster repository's baseline: alerts and security
+  updates on, `dependabot.yml` weekly, the audit in the required `test` job, head branches deleted on merge, release notes that summarise the commits, and `production` protected by `test`, `e2e` and `codeql`.
