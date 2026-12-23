@@ -12,7 +12,8 @@
 #   CHECKED_AT, GITHUB_RUN_ID  when and by which run it was checked (required for the notes, not for --title)
 #   END                the commit released (default HEAD: production's commit)
 #   PREV               the previous release, a tag or a commit. Default: the newest release tag (vYYYY.MM.DD.N) before
-#                      END; without one (the first release) BEFORE, else END's first parent: production before the merge
+#                      END; without one (the first release) BEFORE, else END's first parent: production before the merge;
+#                      none at all when BEFORE is 000…0: production is new, and so is everything in it
 #   BEFORE             production's commit before this push (github.event.before)
 #   PR_NUMBER, PR_HEAD the merged release PR and its head commit (empty: none found)
 #   MAIN_SHA           main's commit when the release ran (default: origin/main, when there is one)
@@ -25,18 +26,20 @@ REPO_URL="$SERVER/$GITHUB_REPOSITORY"
 cd "$(dirname "$0")/.."
 
 end=$(git rev-parse --verify "${END:-HEAD}^{commit}")
-first=""
+first="" new=""
 prev=${PREV:-$(git tag --list 'v*' --sort=-v:refname --merged "$end" | grep -E '^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$' | grep -vx "$TAG" | head -1 || true)}
 if [ -z "$prev" ]; then
   first=1
-  if [ -n "${BEFORE:-}" ] && [ -z "$(printf '%s' "$BEFORE" | tr -d 0)" ]; then BEFORE=""; fi # a new branch: 000…0
+  if [ -n "${BEFORE:-}" ] && [ -z "$(printf '%s' "$BEFORE" | tr -d 0)" ]; then new=1 BEFORE=""; fi # a new branch: 000…0
   if [ -n "${BEFORE:-}" ] && git rev-parse -q --verify "$BEFORE^{commit}" >/dev/null && git merge-base --is-ancestor "$BEFORE" "$end"; then
     prev=$BEFORE
-  else
-    prev=$(git rev-parse --verify "$end^1")
-  fi
+  elif [ -z "$new" ]; then
+    prev=$(git rev-parse -q --verify "$end^1" || true)
+  fi # without one, everything is new: production has just been made (M-003)
 fi
-prev_sha=$(git rev-parse --verify "$prev^{commit}")
+prev_sha=""
+if [ -n "$prev" ]; then prev_sha=$(git rev-parse --verify "$prev^{commit}"); fi
+range="${prev_sha:+$prev_sha..}$end"
 short() { git rev-parse --short "$1"; }
 
 # The games: "<folder> <name> <version>" at a commit, one per line.
@@ -47,7 +50,8 @@ games_at() {
   done
 }
 now_games=$(games_at "$end")
-before_games=$(games_at "$prev_sha" || true)
+before_games=""
+if [ -n "$prev_sha" ]; then before_games=$(games_at "$prev_sha" || true); fi
 version_before() { printf '%s\n' "$before_games" | awk -F'\t' -v d="$1" '$1 == d { print $3 }'; }
 
 if [ "${1:-}" = "--title" ]; then
@@ -72,21 +76,23 @@ section() { # $1 = title, $2 = "game" or "other"
   local out="" sha kind subject body
   while read -r sha; do
     [ -n "$sha" ] || continue
-    if git diff-tree --no-commit-id --name-only -r "$sha" | grep -q '^games/'; then kind=game; else kind=other; fi
+    if git diff-tree --root --no-commit-id --name-only -r "$sha" | grep -q '^games/'; then kind=game; else kind=other; fi
     [ "$kind" = "$2" ] || continue
     subject=$(git log -1 --format=%s "$sha")
     body=$(git log -1 --format=%b "$sha" | grep -viE '^(Co-Authored-By|Claude-Session|Signed-off-by):' | cat -s |
       awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] ~ /^[[:space:]]*-*[[:space:]]*$/) n--; for (i = 1; i <= n; i++) print l[i] }' || true)
     out+="- **${subject}**"$'\n'
     if [ -n "$body" ]; then out+=$(printf '%s\n' "$body" | sed -e 's/^/  /' -e 's/^  $//')$'\n'; fi
-  done < <(git log --no-merges --reverse --format=%H "$prev_sha..$end")
+  done < <(git log --no-merges --reverse --format=%H "$range")
   if [ -n "$out" ]; then printf '### %s\n\n%s\n' "$1" "$out"; fi
   return 0
 }
 section "Changes to the games" game
 section "Tests, documentation and development" other
-if [ -z "$(git log --no-merges --format=%H "$prev_sha..$end" | head -1)" ]; then printf 'No commits since the previous release.\n\n'; fi
-if [ -n "$first" ]; then
+if [ -z "$(git log --no-merges --format=%H "$range" | head -1)" ]; then printf 'No commits since the previous release.\n\n'; fi
+if [ -z "$prev_sha" ]; then
+  printf 'First release of this repository.\n'
+elif [ -n "$first" ]; then
   printf 'First release: [compare with production before it, %s...%s](%s/compare/%s...%s)\n' "$(short "$prev_sha")" "$TAG" "$REPO_URL" "$prev_sha" "$TAG"
 else
   printf '[Compare %s...%s](%s/compare/%s...%s)\n' "$prev" "$TAG" "$REPO_URL" "$prev" "$TAG"
