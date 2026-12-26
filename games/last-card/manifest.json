@@ -1,7 +1,7 @@
 {
   "id": "last-card",
   "name": "Last Card",
-  "version": "2026.12.12.1",
+  "version": "2026.12.26.1",
   "sdk": "^0.1",
   "description": "The card game of colours and numbers for 2 to 8 players. Push a card off the top of your phone onto the pile: match its colour, number or symbol, hit the next player with Skip, Reverse and Draw cards, and play your last card first.",
   "players": {
