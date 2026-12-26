@@ -9,6 +9,8 @@ import { FIELD, HALF, layout, MAX_SCALE, MIN_SCALE } from "../games/mexican-trai
 // @ts-ignore: a plain browser module of the game, with no types
 import { tileSvg } from "../games/mexican-train/assets/tiles.js";
 import { loadGame, playOut as playAll, replaysExactly, seats, start, type Game } from "./harness.ts";
+// @ts-ignore: a plain browser module of the platform, with no types
+import { seatPositions } from "../.games-service/apps/table-host/public/shared/board-kit.js";
 
 let game: Game;
 beforeAll(async () => {
@@ -286,22 +288,10 @@ describe("whole games", () => {
 
 // ---------- the board's layout ----------
 
-/** Seat positions as the platform's board kit places them (board-kit.js, seatPositions). */
-function seatAtFor(n: number) {
-  const edges = seats(n).map((s) => s.edge!);
-  const byEdge: Record<string, number[]> = {};
-  edges.forEach((e, i) => (byEdge[e] ??= []).push(i));
-  const pos: { x: number; y: number }[] = [];
-  for (const [edge, list] of Object.entries(byEdge)) {
-    list.forEach((seat, k) => {
-      if (edge === "south" || edge === "north") {
-        let x = (1920 - 1300) / 2 + (1300 * (k + 0.5)) / list.length;
-        if (edge === "north") x = 1920 - x;
-        pos[seat] = { x, y: edge === "south" ? 1080 - 92 : 92 };
-      } else pos[seat] = { x: edge === "east" ? 1920 - 92 : 92, y: 540 };
-    });
-  }
-  return (seat: number) => pos[seat];
+/** Where a game's seats are on the board. */
+function seatAtFor(n: number): (seat: number) => { x: number; y: number } {
+  const pos = seatPositions(seats(n).map((s) => s.edge!));
+  return (seat) => pos[seat];
 }
 
 describe("the board's layout", () => {
