@@ -43,7 +43,9 @@ export function mount(root, ctx) {
   };
 
   // ---------- the colour of a wild card ----------
-  function pickColor() {
+  let pickFor = null; // the wild card the colour is for
+  function pickColor(id) {
+    pickFor = id;
     $(".lcd-pick").hidden = false;
     return new Promise((resolve) => (picking = resolve));
   }
@@ -60,7 +62,7 @@ export function mount(root, ctx) {
     if (!card) return false;
     let color;
     if (card.c === "w") {
-      color = await pickColor();
+      color = await pickColor(card.id);
       if (!color) return false;
     }
     const r = await ctx.send("play", { id: card.id, ...(color ? { color } : {}) });
@@ -237,6 +239,8 @@ export function mount(root, ctx) {
       pending = { v, entering: [...(pending?.entering ?? []), ...entering], forced: mine.some((e) => e.data.forced) || !!pending?.forced };
       if (v.myTurn && !wasMyTurn) ctx.vibrate?.(60);
       wasMyTurn = !!v.myTurn;
+      // The time ran out while the colour was chosen (M-004): the choice goes, and the phone shows the game again.
+      if (picking && !(v.myTurn && v.playable.includes(pickFor))) picked(null);
       flush();
     },
     destroy() {
