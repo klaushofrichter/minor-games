@@ -11,3 +11,4 @@ Product and engineering decisions for this repository, newest last. Older record
   updates on, `dependabot.yml` weekly, the audit in the required `test` job, head branches deleted on merge, release notes that summarise the commits, and `production` protected by `test`, `e2e` and `codeql`.
 - **M-003 · 2026-12-23 · Claude** — The release notes also work for the very first release: extra-games' script compares with the commit before, which a new `production` branch doesn't have. Then every commit and
   every game is listed as new, and the comparison link is left out.
+- **M-004 · 2026-12-26 · Claude** — **Last Card: the choice of a wild card's colour ends with the turn.** Until now the phone held back everything while the colour window was open: when the time ran out, it went on showing the old pile until someone tapped. Found in a code review.

@@ -8,6 +8,8 @@ import { cardBack, cardFace } from "../games/last-card/assets/cards.js";
 // @ts-ignore: a plain browser module of the game, with no types
 import { clockwise, upsideDownAmbiguous } from "../games/last-card/assets/table.js";
 import { loadGame, playOut as playAll, replaysExactly, seats, start, type Game } from "./harness.ts";
+// @ts-ignore: a plain browser module of the platform, with no types
+import { seatPositions } from "../.games-service/apps/table-host/public/shared/board-kit.js";
 
 let game: Game;
 beforeAll(async () => {
@@ -352,29 +354,11 @@ describe("the board (E-025)", () => {
     for (const n of [0, 1, 2, 7, 8, 10, 11, 12, 69, 88, 96]) expect(upsideDownAmbiguous(n), String(n)).toBe(false);
   });
 
-  /** Seat centres as the platform's board kit places them (board-kit.js, seatPositions). */
-  function seatsAt(n: number) {
-    const edges = seats(n).map((x) => x.edge!);
-    const byEdge: Record<string, number[]> = {};
-    edges.forEach((e, i) => (byEdge[e] ??= []).push(i));
-    const pos: { x: number; y: number }[] = [];
-    for (const [edge, list] of Object.entries(byEdge)) {
-      list.forEach((seat, k) => {
-        if (edge === "south" || edge === "north") {
-          let x = (1920 - 1300) / 2 + (1300 * (k + 0.5)) / list.length;
-          if (edge === "north") x = 1920 - x;
-          pos[seat] = { x, y: edge === "south" ? 1080 - 92 : 92 };
-        } else pos[seat] = { x: edge === "east" ? 1920 - 92 : 92, y: 540 };
-      });
-    }
-    return pos;
-  }
-
   it("turns the direction arrows the way play goes: south, east, north, west is counter-clockwise on the board", () => {
     for (let n = 3; n <= 8; n++) {
       const { state }: any = start(game, n, quiet);
       const order = (state() as State).order;
-      const pos = seatsAt(n);
+      const pos = seatPositions(seats(n).map((x) => x.edge!));
       // Play goes from the south edge to the east edge first: right, then up the board.
       expect(pos[order[1]].x, `${n} players`).toBeGreaterThanOrEqual(pos[order[0]].x);
       expect(clockwise(order, pos, 1), `${n} players, normal play`).toBe(false);
