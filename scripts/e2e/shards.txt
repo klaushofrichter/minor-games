@@ -5,3 +5,4 @@
 mexican_train      1     #  96,  78
 last_card          1     #  62,  65
 liars_dice         1     #  33,  26
+coin_flip          1     #  15

@@ -12,3 +12,5 @@ Product and engineering decisions for this repository, newest last. Older record
 - **M-003 · 2026-12-23 · Claude** — The release notes also work for the very first release: extra-games' script compares with the commit before, which a new `production` branch doesn't have. Then every commit and
   every game is listed as new, and the comparison link is left out.
 - **M-004 · 2026-12-26 · Claude** — **Last Card: the choice of a wild card's colour ends with the turn.** Until now the phone held back everything while the colour window was open: when the time ran out, it went on showing the old pile until someone tapped. Found in a code review.
+- **M-005 · 2026-12-26 · Klaus** — **Coin Flip moves here from games-service**, where Four in a Row takes its place among the built-in games. Klaus: 'we should move the "coin-flip" to the minor-games, and "import" the four-in-a-row into the build-in games'. The game comes unchanged but for the SDK's import, with its rules test and a browser check of its own.
+  While a table has both, it takes the built-in one, so this repository is released first and no table is without the game in between.
