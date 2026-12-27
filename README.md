@@ -6,7 +6,7 @@
 [![Dependabot](https://img.shields.io/badge/dependabot-enabled-025E8C?logo=dependabot&logoColor=white)](https://github.com/klaushofrichter/minor-games/security/dependabot)
 
 Small games for [Game Table](https://github.com/klaushofrichter/games-service), written against its SDK, tested against it and
-delivered to tables by its cloud service. They were part of [extra-games](https://github.com/klaushofrichter/extra-games) until December 2026 (M-001);
+delivered to tables by its cloud service. Most were part of [extra-games](https://github.com/klaushofrichter/extra-games) until December 2026 (M-001);
 that repository is also the fuller example for writing games of your own. The website shows what Game Table is:
 [games.skylar.technology](https://games.skylar.technology).
 
@@ -24,6 +24,10 @@ Games here:
   line on the phone; a setting lets a tap play a card too; the board calls "Last
   card!" with a sound effect when someone is down to one card (E-023). AI players at three levels, Easy, Normal and
   Hard (E-093), with a simulation tool to compare them (`npm run sim:last-card`).
+
+- **Coin Flip** (1–8 players, everyone guesses heads or tails, then the coin flips). The smallest complete game for Game
+  Table, in about 400 lines, and the one to read or copy first when you write your own: simultaneous turns, timers,
+  statistics, players joining during the game (M-005).
 
 ## How a game gets onto a table
 
