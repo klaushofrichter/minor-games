@@ -289,7 +289,7 @@ export default defineGame<State>({
   ai(view, seat, ctx, options) {
     const v = view as ReturnType<typeof publicView> & { myDice: Face[]; myTurn: boolean };
     if (!v.myTurn) return null;
-    return chooseMove(v.myDice, v.bid, v.totalDice, v.onesWild, options.style === "bold" ? "bold" : "cautious", ctx.random);
+    return chooseMove(v.myDice, v.bid, v.totalDice, v.onesWild, options.character === "bold" ? "bold" : "cautious", ctx.random);
   },
 
   // One step in words for the Game Viewer and the move list (games-service section 12), after the game.

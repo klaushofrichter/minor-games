@@ -16,7 +16,7 @@ describe("on a table host", () => {
     const g = games.find((x: { id: string }) => x.id === "liars-dice");
     expect(g).toMatchObject({ name: "Liar's Dice", players: [2, 3, 4, 5, 6], ai: true, simulation: true, seatLayouts: [2, 4, 6] });
     expect(g.settings.map((s: { key: string }) => s.key)).toEqual(["startDice", "onesWild", "turnSeconds", "revealSeconds"]);
-    expect(g.aiOptions[0]).toMatchObject({ key: "style", values: ["cautious", "bold"] });
+    expect(g.aiOptions[0]).toMatchObject({ key: "character", values: ["cautious", "bold"] });
   });
 
   it("serves the board, phone and asset files, but never the rules or manifest", async () => {
@@ -108,7 +108,7 @@ describe("on a table host", () => {
 
   it("runs AI-only simulations for every player count and style, all replaying exactly", async () => {
     for (const players of [2, 3, 4, 5, 6]) {
-      const r = await t.ok("POST", "/simulation", { gameId: "liars-dice", players, games: 5, seed: players, aiOptions: Array.from({ length: players }, (_, i) => ({ style: i % 2 ? "bold" : "cautious" })) });
+      const r = await t.ok("POST", "/simulation", { gameId: "liars-dice", players, games: 5, seed: players, aiOptions: Array.from({ length: players }, (_, i) => ({ character: i % 2 ? "bold" : "cautious" })) });
       expect(r.games).toHaveLength(5);
       for (const g of r.games) expect(g.reason).toBe("finished");
       await expectLogReplays(t, "liars-dice", r.logId);

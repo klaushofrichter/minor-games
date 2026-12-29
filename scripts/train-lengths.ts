@@ -25,7 +25,7 @@ const out: Record<number, unknown> = {};
 console.log("players  rounds  | own train: mean p50 p90 p99 max | Mexican: mean p90 p99 max | longest in round: p50 p90 p99 max | board total: p99 max");
 for (let players = 2; players <= 8; players++) {
   // Half the seats play each style, so both AIs' habits are in the numbers.
-  const aiOptions = Array.from({ length: players }, (_, i) => ({ style: i % 2 ? "steady" : "planner" }));
+  const aiOptions = Array.from({ length: players }, (_, i) => ({ character: i % 2 ? "steady" : "planner" }));
   const r = await runSimulation(game, { players, games: perCount, seed: players * 101, aiOptions }, logs, "lengths");
   const { games: recs } = await LogStore.unzip((await logs.read(r.logId))!);
   const own: number[] = [];
