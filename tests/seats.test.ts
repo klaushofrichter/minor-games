@@ -95,11 +95,11 @@ describe("Liar's Dice: seats exchanged at any moment", () => {
         private_(rt);
         const st = rt.state as LdState;
         // Seat i goes to an AI at step 2i+1, whatever is going on then: a bid, a reveal, someone else's turn.
-        for (let i = 0; i < n; i++) if (k === 2 * i + 1) exchange(rt, i, i === 0 ? LONG : `Robo ${i} (AI)`, i === 0 ? "human" : "ai", { style: i % 2 ? "bold" : "cautious" });
+        for (let i = 0; i < n; i++) if (k === 2 * i + 1) exchange(rt, i, i === 0 ? LONG : `Robo ${i} (AI)`, i === 0 ? "human" : "ai", { character: i % 2 ? "bold" : "cautious" });
         // Seat 0 changes hands twice more: to an AI, then (after a person's interlude) to another AI with a long name.
         if (k === 2 * n + 1) exchange(rt, 0, LONG_AI, "ai");
         if (k === 2 * n + 4) exchange(rt, 0, "Zed", "human");
-        if (k === 2 * n + 9) exchange(rt, 0, LONG_AI, "ai", { style: "bold" });
+        if (k === 2 * n + 9) exchange(rt, 0, LONG_AI, "ai", { character: "bold" });
         if (st.phase === "reveal") reveals++;
       });
       expect(rt.over).toBe(true);

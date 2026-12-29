@@ -433,7 +433,7 @@ export default defineGame<State>({
   },
 
   ai(view, seat, ctx, options) {
-    return chooseMove(view as SeatView, options.style === "steady" ? "steady" : "planner");
+    return chooseMove(view as SeatView, options.character === "steady" ? "steady" : "planner");
   },
 
   describe(step: StepInfo<State>) {

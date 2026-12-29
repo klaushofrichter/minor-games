@@ -487,7 +487,7 @@ describe("AI", () => {
 describe("whole games", () => {
   /** Play a game with AI moves for every seat until it ends. */
   function playOut(n: number, settings: Record<string, unknown>, seed: number, styles: string[] = []) {
-    const aiOptions = Object.fromEntries(Array.from({ length: n }, (_, i) => [i, { style: styles[i % (styles.length || 1)] ?? "cautious" }]));
+    const aiOptions = Object.fromEntries(Array.from({ length: n }, (_, i) => [i, { character: styles[i % (styles.length || 1)] ?? "cautious" }]));
     const g = start(game, n, settings, seed, { aiOptions });
     let x = seed;
     const r = () => ((x = (x * 48271) % 2147483647) / 2147483647);
