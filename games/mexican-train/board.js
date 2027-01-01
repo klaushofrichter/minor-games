@@ -99,7 +99,7 @@ export function mount(root, ctx = {}) {
     const lay = layout(view.trains, seatAt, heldScale ?? undefined);
     heldScale = lay.scale;
     const h = HALF * lay.scale;
-    const playable = (t) => view.phase === "playing" && (view.pending ? t.id === view.pending : t.owner === view.turn || t.owner === null || t.marker);
+    const playable = (t) => view.open.includes(t.id);
     let s = `<defs><radialGradient id="mt-vig" cx="50%" cy="50%" r="62%"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient></defs>
       <rect width="${W}" height="${H}" fill="url(#mt-vig)"/>`;
     // Rails under every train; a light runs along the rails of the player on turn.
@@ -210,7 +210,7 @@ export function mount(root, ctx = {}) {
       // The board is shared: "Their turn" read wrong to the player whose turn it is (E-046), so the plate says "Now playing".
       return `${seat === active ? `<b class="mt-turn">Now playing</b> · ` : ""}${pl.tiles} ${pl.tiles === 1 ? "tile" : "tiles"}${score}`;
     };
-    seatPlates(box, info, (seat) => extra(seat), { active });
+    seatPlates(box, info, extra, { active });
   }
 
   let resultHtml = "";
@@ -230,7 +230,7 @@ export function mount(root, ctx = {}) {
       <table><tr><th></th><th>This round</th><th>Total</th></tr>${rows
         .map((pl) => `<tr><td><span class="mt-dot" style="background:${playerColor(info, pl.seat)}"></span>${esc(pl.name)}</td><td>${r.scores[pl.seat] ?? 0}</td><td><b>${pl.total}</b></td></tr>`)
         .join("")}</table>
-      ${view.phase === "roundOver" ? `<div class="mt-r-foot"><span>Round ${r.round + 1} starts from the double ${12 - r.round}<span class="mt-r-in"></span>.</span>${info.boardControl ? ` <button type="button" class="mt-next">Next round</button>` : ""}</div>` : ""}`;
+      ${view.phase === "roundOver" ? `<div class="mt-r-foot"><span>Round ${r.round + 1} starts from the double ${r.engine - 1}<span class="mt-r-in"></span>.</span>${info.boardControl ? ` <button type="button" class="mt-next">Next round</button>` : ""}</div>` : ""}`;
     if (html !== resultHtml) result.innerHTML = resultHtml = html;
     nextIn();
   }

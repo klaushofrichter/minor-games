@@ -3,8 +3,8 @@
 // plays whole games with every level (no refused move, no stall, no crash, every game replays) and keeps the levels in
 // order by a clear margin.
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { shuffle } from "../.games-service/packages/sdk/src/cards.ts";
 import { createRng } from "../.games-service/packages/sdk/src/index.ts";
 import { chooseFor, chooseMove, easyMove, hardMove, LEVEL_NAMES, type SeatView } from "../games/last-card/ai/agent.ts";
 import type { Card, Color, Discard, State } from "../games/last-card/rules.ts";
@@ -95,12 +95,7 @@ describe("the agents read only the seat's view", () => {
       const me = st.turn;
       const view = rt.view(me);
       // Deal the hidden cards out again: the others' hands and the draw pile, shuffled together.
-      const hidden = [...st.drawPile, ...st.order.filter((x) => x !== me).flatMap((x) => st.players[x].hand)];
-      const r = createRng(seed * 31);
-      for (let i = hidden.length - 1; i > 0; i--) {
-        const j = Math.floor(r() * (i + 1));
-        [hidden[i], hidden[j]] = [hidden[j], hidden[i]];
-      }
+      const hidden = shuffle([...st.drawPile, ...st.order.filter((x) => x !== me).flatMap((x) => st.players[x].hand)], createRng(seed * 31));
       const players = { ...st.players };
       for (const x of st.order) if (x !== me) players[x] = { ...players[x], hand: hidden.splice(0, st.players[x].hand.length) };
       rt.state = { ...st, players, drawPile: hidden };
@@ -117,7 +112,7 @@ describe("the agents read only the seat's view", () => {
     const theirs = new Set(st.order.slice(1).flatMap((x) => st.players[x].hand.map((c) => c.id)));
     const ids = JSON.stringify(v).match(/"id":\d+/g) ?? [];
     for (const id of ids) expect(theirs.has(Number(id.slice(5)))).toBe(false);
-    expect(Object.keys(v.seen!)).toEqual(["pile", "lacks"]);
+    expect(Object.keys(v.seen)).toEqual(["pile", "lacks"]);
   });
 });
 
@@ -138,7 +133,7 @@ describe("what the table has seen", () => {
     };
     // a draws on red and gets a green 2, which doesn't fit: no red and no wild, and the 2 is neither.
     rt.submit(a, { name: "draw", payload: null }, "human");
-    expect((rt.view(b) as SeatView).seen!.lacks[a]).toEqual({ r: 0, w: 0 });
+    expect((rt.view(b) as SeatView).seen.lacks[a]).toEqual({ r: 0, w: 0 });
     // b plays red 3; c ... then a takes two cards from a Draw Two: either could be red or wild.
     rt.submit(b, { name: "play", payload: { id: red3.id } }, "human");
     const s2 = state() as State;
@@ -146,15 +141,30 @@ describe("what the table has seen", () => {
     rt.state = { ...s2, players: { ...s2.players, [s2.turn]: { ...s2.players[s2.turn], hand: [two, card("g", "8")] } }, drewId: null };
     expect(step(s2, s2.turn)).toBe(a);
     rt.submit(s2.turn, { name: "play", payload: { id: two.id } }, "human");
-    expect((rt.view(b) as SeatView).seen!.lacks[a]).toEqual({ r: 2, w: 2 });
+    expect((rt.view(b) as SeatView).seen.lacks[a]).toEqual({ r: 2, w: 2 });
     // a plays a red card: red is forgotten, the wild stays.
     const s3 = state() as State;
     const red5 = card("r", "5");
     rt.state = { ...s3, players: { ...s3.players, [a]: { ...s3.players[a], hand: [red5, card("b", "9")] } }, turn: a, drewId: null };
     rt.submit(a, { name: "play", payload: { id: red5.id } }, "human");
-    expect((rt.view(b) as SeatView).seen!.lacks[a]).toEqual({ w: 2 });
+    expect((rt.view(b) as SeatView).seen.lacks[a]).toEqual({ w: 2 });
     // The pile seen: every card on the discard pile.
-    expect((rt.view(b) as SeatView).seen!.pile).toMatchObject({ r7: 1, r3: 1, "r+2": 1, r5: 1 });
+    expect((rt.view(b) as SeatView).seen.pile).toMatchObject({ r7: 1, r3: 1, "r+2": 1, r5: 1 });
+  });
+
+  it("forgets what a player lacked when their time runs out with a drawn card that fits, as when they keep it (M-008)", () => {
+    for (const how of ["keep", "time"]) {
+      const { rt, state, clock }: any = start(game, 3, { ...quiet, turnSeconds: 10 }, 3);
+      const [a, b] = state().order;
+      const p = state() as State;
+      rt.state = { ...p, players: { ...p.players, [a]: { ...p.players[a], hand: [card("b", "1"), card("y", "4")] } }, discard: [onPile(card("r", "7"))], color: "r", turn: a, drewId: null, drawPile: [card("g", "2"), card("r", "9")] };
+      rt.submit(a, { name: "draw", payload: null }, "human");
+      expect((rt.view(b) as SeatView).seen.lacks[a], how).toEqual({ r: 1, w: 1 });
+      if (how === "keep") rt.submit(a, { name: "keep", payload: null }, "human");
+      else clock.advance();
+      expect(state().turn, how).toBe(b);
+      expect((rt.view(b) as SeatView).seen.lacks[a], how).toEqual({});
+    }
   });
 });
 

@@ -121,7 +121,7 @@ export function placeTrain(lane, count, s, isDbl) {
 /**
  * The whole board. `trains` as in the board view; `seatAt(seat)` gives a seat's position; `cap` is the largest scale
  * allowed (the board keeps the scale of the round so far, so tiles never grow mid-round). Returns { scale, trains }
- * where each train has its placed tiles, its tip, its lane, how many tiles are folded and the tiles shown (null for
+ * where each train has its placed tiles, its tip, how many tiles are folded and the tiles shown (null for
  * the "+n" chip).
  */
 export function layout(trains, seatAt, cap = MAX_SCALE) {
@@ -139,7 +139,7 @@ export function layout(trains, seatAt, cap = MAX_SCALE) {
       shown = [t.tiles[0], null, ...t.tiles.slice(1 + fold)];
       p = placeTrain(L[t.id], shown.length, scale, dbl(shown));
     }
-    out[t.id] = { ...(p ?? { placed: [], tip: C, ua: { x: 1, y: 0 }, u: { x: 1, y: 0 }, v: { x: 0, y: 1 } }), lane: L[t.id], fold, shown };
+    out[t.id] = { ...(p ?? { placed: [], tip: C, ua: { x: 1, y: 0 }, u: { x: 1, y: 0 }, v: { x: 0, y: 1 } }), fold, shown };
   }
   return { scale, trains: out };
 }

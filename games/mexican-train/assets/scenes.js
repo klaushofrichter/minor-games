@@ -176,7 +176,11 @@ export function startBackground(box, name, moving) {
   const layer = document.createElement("div");
   layer.className = "mt-bg";
   box.appendChild(layer);
-  const stop = () => layer.remove();
+  let gl = null;
+  const stop = () => {
+    layer.remove();
+    gl?.getExtension("WEBGL_lose_context")?.loseContext(); // at once, not when the browser gets to it: it keeps only so many
+  };
   if (SKY[name]) {
     for (const l of (skyCache[name] ??= SKY[name]())) {
       // Twice the board's size, its picture repeating every half board; it slides by one picture and starts over.
@@ -197,7 +201,7 @@ export function startBackground(box, name, moving) {
   let draw;
   if (name === "fireflies") draw = fireflies(el);
   else {
-    const gl = el.getContext("webgl", { antialias: false, alpha: false });
+    gl = el.getContext("webgl", { antialias: false, alpha: false });
     if (!gl) return stop;
     try {
       const sh = (type, src) => {

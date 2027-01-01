@@ -4,14 +4,13 @@
 // from the draw pile to the player. A player down to one card gets a "Last card!" next to their plate, with a sound.
 import { esc, playSound, remainingMs, seatPlates, useStyles } from "/shared/board-kit.js";
 import { slingBoard } from "/shared/sling.js";
-import { cardBack, cardFace, FILL, SPEEDS } from "/games/last-card/assets/cards.js";
+import { cardBack, cardFace, FILL, NAMES, SPEEDS } from "/games/last-card/assets/cards.js";
 import { SOUNDS } from "/games/last-card/assets/sounds.js";
 import { clockwise, upsideDownAmbiguous } from "/games/last-card/assets/table.js";
 
 const CW = 128, CH = 192;
 const PILE = { x: 1030, y: 530 };
 const DRAW = { x: 810, y: 530 };
-const NAMES = { r: "Red", y: "Yellow", g: "Green", b: "Blue" };
 
 export function mount(root, ctx) {
   useStyles("/games/last-card/board.css");
@@ -80,7 +79,7 @@ export function mount(root, ctx) {
     const bar = p.querySelector(".lc-bar i"), words = p.querySelector(".lc-wait");
     const tick = () => {
       const ms = remainingMs(info, "next");
-      bar.style.width = `${((ms === null ? 0 : Math.max(0, Math.min(1, ms / (v.roundMs ?? 12000)))) * 100).toFixed(1)}%`;
+      bar.style.width = `${((ms === null ? 0 : Math.max(0, Math.min(1, ms / v.roundMs))) * 100).toFixed(1)}%`;
       words.textContent = `Next round in ${ms === null ? "a moment" : `${Math.ceil(ms / 1000)} s`}`;
     };
     tick();
@@ -148,6 +147,7 @@ export function mount(root, ctx) {
     track(
       sling.fly(seat, { id: String(card.id), item: card, to: { x: PILE.x + card.dx, y: PILE.y + card.dy, angle: facing(seat) + card.angle } }).then(() => {
         landing.delete(card.id);
+        if (gone) return; // the game was ended while the card flew
         renderPile();
         sound("land");
         if (card.c === "w") sound("wild");
@@ -179,7 +179,7 @@ export function mount(root, ctx) {
       box.classList.toggle("ccw", !clockwise(v.order, i.seatPositions ?? [], v.dir));
       seatPlates(box, i, (seat) => `${v.totals[seat] ?? 0} pts`, { active: v.phase === "playing" ? v.turn : null });
       renderFans();
-      $(".lc-left").textContent = `${v.drawPile} cards`;
+      $(".lc-left").textContent = `${v.drawPile} ${v.drawPile === 1 ? "card" : "cards"}`;
       // A forced draw waits for the card that forced it to land.
       const landingMs = 700 * speed();
       let afterPlay = 0;

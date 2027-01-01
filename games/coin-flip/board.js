@@ -1,8 +1,7 @@
 // Coin Flip board UI (D-091): which round, the coin, everyone's pick once the coin is in the air, a countdown
 // while people choose, and per-player statistics when all rounds are played. Plates at each seat show scores.
 import { esc, html, ping, playerColor, playSound, remainingMs, seatPlates } from "/shared/board-kit.js";
-
-const SPIN_MS = 1100;
+import { SPIN_MS } from "/games/coin-flip/assets/spin.js";
 
 // Sound effects (D-092), synthesised: no audio files to ship.
 /** The coin in the air: a flick, then a ringing whirr whose rings slow down as it spins. */
@@ -66,7 +65,7 @@ export function mount(root) {
         : "Pick heads or tails on your phone";
     // Everyone's pick for the round just flipped: visible while the coin is in the air, marked once it lands.
     center.querySelector(".cf-picks").innerHTML = v.flipped
-      ? v.seats.map((s) => {
+      ? v.seats.filter((s) => s.lastGuess !== undefined).map((s) => { // not who joined since
           const mark = spinning || !s.lastGuess ? "" : s.lastGuess === v.lastFlip ? " ✓" : " ✗";
           return `<span class="chip" style="font-size:20px;border-color:${playerColor(info, s.seat)}">${esc(s.name)} · ${s.lastGuess ?? "no pick"}${mark}</span>`;
         }).join("")
@@ -90,7 +89,9 @@ export function mount(root) {
       const s = bySeat[seat];
       if (!s) return "watching";
       const picking = !v.done && !spinning ? (s.hasGuessed ? " · picked ✓" : " · picking…") : "";
-      return `${s.score} correct${picking}`;
+      // While the coin is in the air, the score without this flip: a point would tell how it lands (M-008).
+      const score = s.score - (spinning && s.lastGuess === v.lastFlip ? 1 : 0);
+      return `${score} correct${picking}`;
     });
   }
 

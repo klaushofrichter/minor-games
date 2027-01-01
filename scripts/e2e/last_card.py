@@ -21,8 +21,7 @@ import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(1, os.path.join(ROOT, ".games-service", "scripts", "e2e"))
-from playwright.sync_api import sync_playwright  # noqa: E402
-from common import errors, start_table, watch, wait  # noqa: E402
+from common import wait  # noqa: E402
 from game_check import TableCheck, grab, layout_check  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "e2e-out"
@@ -32,7 +31,6 @@ BASE = f"http://127.0.0.1:{PORT}"
 KEY = "e2ekey"
 T = TableCheck(BASE, KEY, OUT, "last-card", layout_check(cards=None))
 a, shot, check, phone, problems = T.a, T.shot, T.check, T.phone, T.problems
-CHROMIUM = os.environ.get("CHROMIUM_PATH")
 # The deals' seed (E-080): the same cards every run, so the game is as long every run (unseeded it took one to four
 # rounds, 48 to 442 s on CI). This one plays two rounds, so the scores between rounds show too.
 SEED = int(os.environ.get("LAST_CARD_SEED", "1"))
@@ -160,29 +158,21 @@ def release_above_line(d, el):
 
 
 def play(d, el, board):
-    before = board.evaluate("document.querySelectorAll('.lc-pile > div').length")
+    wild = el.evaluate("e => !!e.querySelector('[aria-label^=Wild]')")
     # A point of the card that is not under its neighbour in the hand (cards overlap), for a tap.
     spot = grab(el)
-    if seen["line"] and not seen["tap"] and spot and el.evaluate("e => !e.querySelector('[aria-label^=Wild]')"):
+    if seen["line"] and not seen["tap"] and spot and not wild:
         # Once, with Tap a card to play it on (E-025): a tap plays a card that fits.
         n = d.locator(".lcd-card").count()
         d.mouse.click(*spot)
-        for _ in range(40):
-            if d.locator(".lcd-card").count() < n:
-                break
-            time.sleep(0.1)
-        assert d.locator(".lcd-card").count() < n, "a tapped card that fits was not played"
+        wait(lambda: d.locator(".lcd-card").count() < n, 4, "a tapped card that fits to be played")
         seen["tap"] = True
         return True
-    if not seen["line"] and el.evaluate("e => !e.querySelector('[aria-label^=Wild]')"):
+    if not seen["line"] and not wild:
         # Once: let go above the line, not off the top. The card is played toward the middle.
         n = d.locator(".lcd-card").count()
         release_above_line(d, el)
-        for _ in range(40):
-            if d.locator(".lcd-card").count() < n:
-                break
-            time.sleep(0.1)
-        assert d.locator(".lcd-card").count() < n, "a card let go above the line was not played"
+        wait(lambda: d.locator(".lcd-card").count() < n, 4, "a card let go above the line to be played")
         seen["line"] = True
         return True
 
@@ -205,103 +195,90 @@ def play(d, el, board):
 
 
 def main():
-    proc = start_table(PORT, TABLE_KEY=KEY, GAMES_DIR=os.path.join(ROOT, "games"), AI_DELAY_MS="150", PUBLIC_URL=BASE)
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(**({"executable_path": CHROMIUM} if CHROMIUM else {}))
-            board = browser.new_page(viewport={"width": 1920, "height": 1080})
-            watch(board, "board")
-            board.goto(BASE + "/board/")
-            board.wait_for_selector("button.tile")
-            decks = [phone(browser, "Klaus", 390, 844), phone(browser, "Jo", 320, 568)]
-            a("POST", "/ai", {})
-            T.start_game(board, "last-card", decks, {"target": 150, "turnSeconds": 60, "roundSeconds": 4, "tapToPlay": True, "seed": SEED})
-            for d in decks:
-                d.wait_for_selector(".lcd-card")
-            board.wait_for_selector(".lc-root .kit-plate")
-            time.sleep(1.0)
-            shot(board, "board-start")
+    with T.table(PORT, 150) as (browser, board):
+        decks = [phone(browser, "Klaus", 390, 844), phone(browser, "Jo", 320, 568)]
+        a("POST", "/ai", {})
+        T.start_game(board, "last-card", decks, {"target": 150, "turnSeconds": 60, "roundSeconds": 4, "tapToPlay": True, "seed": SEED})
+        for d in decks:
+            d.wait_for_selector(".lcd-card")
+        board.wait_for_selector(".lc-root .kit-plate")
+        time.sleep(1.0)
+        shot(board, "board-start")
 
-            assert board.locator(".lc-pile > div").count() == 1, "the first card on the pile"
-            assert board.locator(".lc-draw .lc-stack").count() == 3, "the draw pile"
-            assert board.locator(".lc-root .kit-plate").count() == 3, "three seat plates"
-            assert board.locator(".lc-root .kit-plate.active").count() == 1, "one plate marked for the player on turn"
-            assert board.locator(".lc-root .lcd-card").count() == 0, "the board shows a hand"
-            # Every player's hand as a fan of backs with its number (E-024).
-            assert board.locator(".lc-fan").count() == 3, "a fan for each player"
-            assert board.locator(".lc-fan b").all_inner_texts() == ["7", "7", "7"], board.locator(".lc-fan b").all_inner_texts()
-            assert board.locator(".lc-fan i").count() == 21, "seven backs in each fan"
+        assert board.locator(".lc-pile > div").count() == 1, "the first card on the pile"
+        assert board.locator(".lc-draw .lc-stack").count() == 3, "the draw pile"
+        assert board.locator(".lc-root .kit-plate").count() == 3, "three seat plates"
+        assert board.locator(".lc-root .kit-plate.active").count() == 1, "one plate marked for the player on turn"
+        assert board.locator(".lc-root .lcd-card").count() == 0, "the board shows a hand"
+        # Every player's hand as a fan of backs with its number (E-024).
+        assert board.locator(".lc-fan").count() == 3, "a fan for each player"
+        assert board.locator(".lc-fan b").all_inner_texts() == ["7", "7", "7"], board.locator(".lc-fan b").all_inner_texts()
+        assert board.locator(".lc-fan i").count() == 21, "seven backs in each fan"
 
-            T.rules_sheet(decks[1], "Last Card", 5)
+        T.rules_sheet(decks[1], "Last Card", 5)
 
-            for d in decks:
-                assert d.locator(".lcd-card").count() == 7, f"{d.label} shows {d.locator('.lcd-card').count()} cards"
-                # The buttons sit right under the status (E-024).
-                st, bar = d.locator(".lcd-status").bounding_box(), d.locator(".lcd-actions").bounding_box()
-                assert bar["y"] - (st["y"] + st["height"]) < 80, f"{d.label}: the buttons are far from the status"
-                # The hand right under the buttons (E-050): a short way to push a card off the top.
-                # (The hand's place, not its cards: at the start they are still coming in from the top.)
-                hand = d.locator(".lcd-hand").bounding_box()["y"]
-                assert 0 <= hand - (bar["y"] + bar["height"]) < 45, f"{d.label}: the hand is {hand - (bar['y'] + bar['height']):.0f} px under the buttons"
-                line = d.locator(".lcd-line").bounding_box()
-                assert 0 <= line["y"] - (st["y"] + st["height"]) < 20, f"{d.label}: the release line is not under the status"
-                check(d, f"{d.label} at the start")
-                shot(d, f"deck-start-{d.label}")
+        for d in decks:
+            assert d.locator(".lcd-card").count() == 7, f"{d.label} shows {d.locator('.lcd-card').count()} cards"
+            # The buttons sit right under the status (E-024).
+            st, bar = d.locator(".lcd-status").bounding_box(), d.locator(".lcd-actions").bounding_box()
+            assert bar["y"] - (st["y"] + st["height"]) < 80, f"{d.label}: the buttons are far from the status"
+            # The hand right under the buttons (E-050): a short way to push a card off the top.
+            # (The hand's place, not its cards: at the start they are still coming in from the top.)
+            hand = d.locator(".lcd-hand").bounding_box()["y"]
+            assert 0 <= hand - (bar["y"] + bar["height"]) < 45, f"{d.label}: the hand is {hand - (bar['y'] + bar['height']):.0f} px under the buttons"
+            line = d.locator(".lcd-line").bounding_box()
+            assert 0 <= line["y"] - (st["y"] + st["height"]) < 20, f"{d.label}: the release line is not under the status"
+            check(d, f"{d.label} at the start")
+            shot(d, f"deck-start-{d.label}")
 
-            checked = set()
-            end = time.time() + 900
-            while time.time() < end:
-                st = a("GET", "/state")
-                if st["phase"] == "finished":
-                    break
-                if not seen["burst"] and board.locator(".lc-burst").count():
-                    seen["burst"] = True
-                    shot(board, "board-last-card")
-                if not seen["panel"] and board.locator(".lc-panel:not([hidden])").count():
-                    seen["panel"] = True
-                    time.sleep(0.5)
-                    shot(board, "board-round-over")
-                    # Between rounds the panel counts down to the next one (its bar and words move, the button stays).
-                    nxt = board.locator(".lc-panel .lc-next")
-                    if nxt.count():
-                        assert "Next round in" in nxt.inner_text(), nxt.inner_text()
-                acted = False
-                for d in decks:
-                    if d.locator(".lcd-status.go").count() and d.label not in checked:
-                        check(d, f"{d.label} on turn")
-                        shot(d, f"deck-turn-{d.label}")
-                        checked.add(d.label)
-                    if take_turn(d, board):
-                        acted = True
-                        time.sleep(0.35)
-                        break
-                if not acted:
-                    time.sleep(0.15)
-            time.sleep(0.8)
-            shot(board, "board-final")
+        checked = set()
+        end = time.time() + 900
+        while time.time() < end:
             st = a("GET", "/state")
-            assert st["phase"] == "finished", f"the game did not finish (phase {st['phase']})"
-            assert seen["peek"], "never saw a card at a player's edge while it was being slung"
-            assert seen["bounce"], "never tried a card that doesn't fit"
-            # The scores between rounds show only when there is a next round: a game can end in its first.
-            assert st["summary"]["highlights"].get("seed") == SEED, "the game was not dealt from the seed"
-            if st["summary"]["highlights"]["rounds"] > 1:
-                assert seen["panel"], "the round's scores never showed"
-            assert seen["receive"], "never drew a card from a phone"
-            assert seen["line"], "never let go of a card above the line"
-            assert seen["tap"], "never tapped a card to play it"
-            sounds = board.evaluate("window.gameTableSounds || []")
-            assert seen["burst"] or "lastCard" in sounds, "never saw Last card!"
-            summary = st["summary"]["text"]
-            assert "wins" in summary or "win" in summary, summary
-            print("seen:", seen, "sounds:", sorted(set(sounds)), "seed:", SEED, "rounds:", st["summary"]["highlights"]["rounds"])
-            browser.close()
-    finally:
-        proc.terminate()
-    if errors or problems:
-        print("BROWSER ERRORS:\n" + "\n".join(errors) if errors else "", "\nLAYOUT PROBLEMS:\n" + "\n".join(problems) if problems else "")
-        sys.exit(1)
-    print(f"ok: Last Card played to the end ({summary}); screenshots in {OUT}")
+            if st["phase"] == "finished":
+                break
+            if not seen["burst"] and board.locator(".lc-burst").count():
+                seen["burst"] = True
+                shot(board, "board-last-card")
+            if not seen["panel"] and board.locator(".lc-panel:not([hidden])").count():
+                seen["panel"] = True
+                time.sleep(0.5)
+                shot(board, "board-round-over")
+                # Between rounds the panel counts down to the next one (its bar and words move, the button stays).
+                nxt = board.locator(".lc-panel .lc-next")
+                if nxt.count():
+                    assert "Next round in" in nxt.inner_text(), nxt.inner_text()
+            acted = False
+            for d in decks:
+                if d.locator(".lcd-status.go").count() and d.label not in checked:
+                    check(d, f"{d.label} on turn")
+                    shot(d, f"deck-turn-{d.label}")
+                    checked.add(d.label)
+                if take_turn(d, board):
+                    acted = True
+                    time.sleep(0.35)
+                    break
+            if not acted:
+                time.sleep(0.15)
+        time.sleep(0.8)
+        shot(board, "board-final")
+        st = a("GET", "/state")
+        assert st["phase"] == "finished", f"the game did not finish (phase {st['phase']})"
+        assert seen["peek"], "never saw a card at a player's edge while it was being slung"
+        assert seen["bounce"], "never tried a card that doesn't fit"
+        # The scores between rounds show only when there is a next round: a game can end in its first.
+        assert st["summary"]["highlights"].get("seed") == SEED, "the game was not dealt from the seed"
+        if st["summary"]["highlights"]["rounds"] > 1:
+            assert seen["panel"], "the round's scores never showed"
+        assert seen["receive"], "never drew a card from a phone"
+        assert seen["line"], "never let go of a card above the line"
+        assert seen["tap"], "never tapped a card to play it"
+        sounds = board.evaluate("window.gameTableSounds || []")
+        assert seen["burst"] or "lastCard" in sounds, "never saw Last card!"
+        summary = st["summary"]["text"]
+        assert "wins" in summary or "win" in summary, summary
+        print("seen:", seen, "sounds:", sorted(set(sounds)), "seed:", SEED, "rounds:", st["summary"]["highlights"]["rounds"])
+    T.finish(f"Last Card played to the end ({summary})")
 
 
 if __name__ == "__main__":

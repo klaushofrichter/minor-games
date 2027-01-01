@@ -169,11 +169,14 @@ describe("the opening run", () => {
     rt.submit(0, play([12, 5], "0"), "human");
     expect(state().turn).toBe(0);
     expect(rt.view(0).inRun).toBe(true);
+    expect(rt.boardView().inRun).toBe(true); // the board marks only their own train as open (M-008)
+    expect(rt.view(1).inRun).toBe(false);
     // During the run only your own train counts.
     expect(rt.submit(0, play([12, 1], "m"), "human")).toMatchObject({ ok: false, reason: "That train isn't open to you." });
     rt.submit(0, play([5, 3], "0"), "human");
     rt.submit(0, { name: "done" }, "human");
     expect(state().turn).toBe(1);
+    expect(rt.boardView().inRun).toBe(false);
     expect(state().trains["0"].tiles).toHaveLength(2);
     // Once a round: on their next turn a tile on their own train ends the turn, though 9|1 would fit after it.
     rt.submit(1, play([12, 8], "1"), "human");
@@ -210,7 +213,7 @@ describe("privacy", () => {
     const board = rt.boardView() as any;
     expect(JSON.stringify(board)).not.toContain('"hand"');
     expect(typeof board.boneyard).toBe("number");
-    expect(board.players[0]).toEqual({ seat: board.players[0].seat, name: expect.any(String), tiles: 15, total: 0, roundScores: [] });
+    expect(board.players[0]).toEqual({ seat: board.players[0].seat, name: expect.any(String), tiles: 15, total: 0 });
   });
 });
 

@@ -110,11 +110,10 @@ const RHYTHMS = [[1, 1, 1, 1], [1.5, 0.5, 1, 1], [0.5, 0.5, 1, 2], [1, 0.5, 0.5,
 /** A tune's choices, from a random source. */
 export function composeTune(rnd) {
   const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
-  const modeName = pick(Object.keys(MODES));
+  const mode = MODES[pick(Object.keys(MODES))];
   return {
     root: 55 + Math.floor(rnd() * 9),
-    modeName,
-    mode: MODES[modeName],
+    mode,
     bpm: 92 + Math.floor(rnd() * 28),
     a: pick(PROGRESSIONS),
     b: pick(PROGRESSIONS),
@@ -218,9 +217,6 @@ export function createMusic(c) {
   let bus = null, timer = 0;
   const level = (l) => (l === "soft" ? 0.14 : 0.26);
   return {
-    get playing() {
-      return !!bus;
-    },
     start(l) {
       if (bus) return void bus.gain.setTargetAtTime(level(l), c.currentTime, 0.3);
       bus = c.createGain();

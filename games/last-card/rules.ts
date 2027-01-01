@@ -6,16 +6,9 @@
 import { count, createRng, defineGame, leastAward, list, mostAward, type GameAward, type GameContext, type SeatInfo, type StepInfo } from "@game-table/sdk";
 import { shuffle } from "@game-table/sdk/cards";
 import { chooseFor, chooseMove, type SeatView, type Seen } from "./ai/agent.ts";
+import { COLORS, fullDeck, type Card, type Color, type Kind } from "./cards.ts";
 
-export const COLORS = ["r", "y", "g", "b"] as const;
-export type Color = (typeof COLORS)[number];
-export type Kind = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "skip" | "rev" | "+2" | "wild" | "+4";
-export interface Card {
-  id: number;
-  /** "w" for the wild cards. */
-  c: Color | "w";
-  k: Kind;
-}
+export { COLORS, fullDeck, type Card, type Color, type Kind };
 /** A card on the discard pile, with the colour it set and how it lies (picked when it landed, so the pile looks thrown). */
 export interface Discard extends Card {
   color: Color;
@@ -79,7 +72,7 @@ export interface State {
    * instead of playing held no card of the colour to play and no wild then. Per colour (and "w" for wilds): how many
    * cards they have taken since that could be one. Gone once they play that colour (or a wild), or keep a drawn card.
    */
-  lacks?: Record<number, Lacks>;
+  lacks: Record<number, Lacks>;
 }
 
 /** A seat's points so far, from the rounds' results. */
@@ -99,18 +92,6 @@ export const colorName = (c: Color) => NAMES[c];
 
 /** What a card left in a hand scores for the winner of the round: its number, 20 for an action, 50 for a wild. */
 export const points = (c: Pick<Card, "k">) => (c.k === "wild" || c.k === "+4" ? 50 : c.k === "skip" || c.k === "rev" || c.k === "+2" ? 20 : Number(c.k));
-
-/** The 108 cards: per colour one 0, two of 1–9, Skip, Reverse and Draw Two; four Wilds and four Wild Draw Fours. */
-export function fullDeck(): Card[] {
-  const cards: Card[] = [];
-  let id = 1;
-  for (const c of COLORS) {
-    cards.push({ id: id++, c, k: "0" });
-    for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "rev", "+2"] as Kind[]) for (let n = 0; n < 2; n++) cards.push({ id: id++, c, k });
-  }
-  for (let n = 0; n < 4; n++) cards.push({ id: id++, c: "w", k: "wild" }, { id: id++, c: "w", k: "+4" });
-  return cards;
-}
 
 /** May `card` go on a pile whose top is `top` and whose colour is `color`? */
 export const fits = (card: Pick<Card, "c" | "k">, top: Pick<Card, "k"> | null, color: Color) => card.c === "w" || card.c === color || (!!top && top.k === card.k && top.k !== "wild" && top.k !== "+4");
@@ -150,7 +131,6 @@ function armTurn(s: State, ctx: GameContext) {
   if (s.turnMs > 0 && s.phase === "playing") ctx.setTimer("turn", s.turnMs);
 }
 
-/** Take n cards from the draw pile, turning the discards (all but the top card) over into it when it runs out. */
 /**
  * The random numbers for one shuffle: with a seed, a stream of its own for the round and the turn-over (`n`, 0 for the
  * deal), so the same seed gives the same cards whatever was played; without one, the table's (`ctx.random`).
@@ -159,6 +139,7 @@ export function shuffleRandom(s: Pick<State, "seed">, round: number, n: number, 
   return s.seed ? createRng((s.seed * 1009 + round * 101 + n) >>> 0) : ctx.random;
 }
 
+/** Take n cards from the draw pile, turning the discards (all but the top card) over into it when it runs out. */
 function take(s: State, n: number, ctx: GameContext, events: Events): Card[] {
   const got: Card[] = [];
   for (let i = 0; i < n; i++) {
@@ -213,13 +194,13 @@ function endRound(s: State, out: number, ctx: GameContext, events: Events): Stat
   };
   const results = [...s.results, { round: s.round, out, scores }];
   const next: State = { ...s, players, results, drewId: null };
+  events.push({ name: "roundOver", data: { round: s.round, out, scores } });
   const best = Math.max(...s.order.map((seat) => totalOf(next, seat)));
   if (best >= s.target) {
     const winners = s.order.filter((seat) => totalOf(next, seat) === best);
-    events.push({ name: "roundOver", data: { round: s.round, out, scores } }, { name: "won", data: { winners } });
+    events.push({ name: "won", data: { winners } });
     return { ...next, phase: "over", winners };
   }
-  events.push({ name: "roundOver", data: { round: s.round, out, scores } });
   ctx.setTimer("next", Math.max(1000, s.roundMs));
   return { ...next, phase: "roundOver" };
 }
@@ -316,21 +297,24 @@ export { chooseMove, type SeatView } from "./ai/agent.ts";
 function seenOf(s: State): Seen {
   const pile: Record<string, number> = {};
   for (const d of s.discard) pile[d.c + d.k] = (pile[d.c + d.k] ?? 0) + 1;
-  return { pile, lacks: s.lacks ?? {} };
+  return { pile, lacks: s.lacks };
 }
 
 /** A player's lacks, less `keys` (they played that colour, called it with a wild, played a wild or kept a card). */
 function forget(s: State, seat: number, keys: (Color | "w")[]): State["lacks"] {
-  const now = s.lacks?.[seat];
+  const now = s.lacks[seat];
   if (!now || !keys.some((k) => k in now)) return s.lacks;
   const next = { ...now };
   for (const k of keys) delete next[k];
   return { ...s.lacks, [seat]: next };
 }
 
+/** The player on turn keeps the card they drew, which fits: they no longer lack the colour to play, or a wild. */
+const keep = (s: State, seat: number, ctx: GameContext): State => advance({ ...s, lacks: forget(s, seat, [s.color, "w"]) }, ctx);
+
 /** A player took n unseen cards: each could be what they lacked. */
 function taken(s: State, seat: number, n: number): State["lacks"] {
-  const now = s.lacks?.[seat];
+  const now = s.lacks[seat];
   if (!now || !n) return s.lacks;
   return { ...s.lacks, [seat]: Object.fromEntries(Object.entries(now).map(([k, m]) => [k, m + n])) };
 }
@@ -338,7 +322,7 @@ function taken(s: State, seat: number, n: number): State["lacks"] {
 /** A player drew instead of playing: they had none of the colour to play and no wild; the card drawn is one more,
  * though one that doesn't fit is neither. */
 function drewOn(s: State, seat: number, fit: boolean): State["lacks"] {
-  const now: Lacks = { ...(s.lacks?.[seat] ?? {}), [s.color]: 0, w: 0 };
+  const now: Lacks = { ...s.lacks[seat], [s.color]: 0, w: 0 };
   for (const k of Object.keys(now) as (Color | "w")[]) if (fit || (k !== s.color && k !== "w")) now[k] = now[k]! + 1;
   return { ...s.lacks, [seat]: now };
 }
@@ -388,7 +372,6 @@ function publicView(s: State) {
     phase: s.phase,
     last: s.results.at(-1) ?? null,
     winners: s.winners,
-    drew: s.drewId !== null,
     /** The pause after a round, for the board's countdown bar. */
     roundMs: Math.max(1000, s.roundMs),
   };
@@ -416,6 +399,7 @@ export default defineGame<State>({
       results: [],
       winners: [],
       roundMax: {},
+      lacks: {},
     };
     const seed = Math.max(0, Math.floor(Number(settings.seed ?? 0))) || 0;
     if (seed) base.seed = seed;
@@ -433,7 +417,7 @@ export default defineGame<State>({
       if (s.phase !== "playing" || s.turn !== seat) return { reject: "Wait for your turn" };
       if (s.drewId === null) return { reject: "Draw a card first" };
       const events: Events = [{ name: "passed", data: { seat, kept: true } }];
-      return { state: advance({ ...s, lacks: forget(s, seat, [s.color, "w"]) }, ctx), events };
+      return { state: keep(s, seat, ctx), events };
     }
     return { reject: `unknown move ${intent.name}` };
   },
@@ -442,7 +426,7 @@ export default defineGame<State>({
     if (id === "turn" && s.phase === "playing") {
       // Out of time: the table plays what the AI would, or draws (and keeps).
       const seat = s.turn;
-      if (s.drewId !== null) return { state: advance(s, ctx), events: [{ name: "passed", data: { seat, kept: true, auto: true } }] };
+      if (s.drewId !== null) return { state: keep(s, seat, ctx), events: [{ name: "passed", data: { seat, kept: true, auto: true } }] };
       const m = chooseMove(viewFor(s, seat));
       if (m?.name === "play") {
         const r = play(s, seat, (m.payload as { id: number }).id, (m.payload as { color?: Color }).color, ctx, true);
@@ -450,7 +434,7 @@ export default defineGame<State>({
       }
       const r = draw(s, seat, ctx, true);
       if (!("state" in r)) return { state: s };
-      if (r.state.drewId !== null) return { state: advance({ ...r.state, lacks: forget(r.state, seat, [r.state.color, "w"]) }, ctx), events: [...r.events, { name: "passed", data: { seat, kept: true, auto: true } }] };
+      if (r.state.drewId !== null) return { state: keep(r.state, seat, ctx), events: [...r.events, { name: "passed", data: { seat, kept: true, auto: true } }] };
       return r;
     }
     if (id === "next" && s.phase === "roundOver") {
