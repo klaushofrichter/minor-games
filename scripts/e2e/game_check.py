@@ -1,12 +1,17 @@
-"""What the game browser checks here share: the table's API, screenshots, phones that join it, starting a game,
-the rules sheet, a tap on the board, a finger on a card, the phone layout rules of games-service (D-065), and the drag
-checks of E-035. Builds on games-service's own e2e helpers (`common`, from .games-service).
+"""What the game browser checks here share: a table with its board open, the table's API, screenshots, phones that join
+it, starting a game, the rules sheet, a finger on a card, the phone layout rules of games-service (D-065), and the
+problems found, told at the end. Builds on games-service's own e2e helpers (`common`, from .games-service).
 
     T = TableCheck(BASE, KEY, OUT, "chess")
     a, shot, check, phone, problems = T.a, T.shot, T.check, T.phone, T.problems
 """
-import os, time
-from common import api, join_deck, pick_game, wait, watch
+import os, sys, time
+from contextlib import contextmanager
+from playwright.sync_api import sync_playwright
+from common import api, errors, join_deck, pick_game, start_table, wait, watch
+
+GAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "games")
+CHROMIUM = os.environ.get("CHROMIUM_PATH")  # a browser installed elsewhere (e.g. a container without Playwright's)
 
 
 def layout_check(cards=".card", skip_svg_parts=False):
@@ -47,6 +52,30 @@ class TableCheck:
         self.base, self.key, self.out, self.prefix, self.check_js = base, key, out, prefix, check_js
         self.problems = []
 
+    @contextmanager
+    def table(self, port, ai_ms):
+        """A Table Host with this repository's games, and its board in a browser: (browser, board). AI players wait
+        `ai_ms` before a move. Both end with the block."""
+        proc = start_table(port, TABLE_KEY=self.key, GAMES_DIR=GAMES, AI_DELAY_MS=str(ai_ms), PUBLIC_URL=self.base)
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(**({"executable_path": CHROMIUM} if CHROMIUM else {}))
+                board = browser.new_page(viewport={"width": 1920, "height": 1080})
+                watch(board, "board")
+                board.goto(self.base + "/board/")
+                board.wait_for_selector("button.tile")
+                yield browser, board
+                browser.close()
+        finally:
+            proc.terminate()
+
+    def finish(self, ok):
+        """The end of a check: what went wrong in the browsers and with the layout, and exit 1; or `ok`."""
+        if errors or self.problems:
+            print("\n".join(["BROWSER ERRORS:", *errors, "LAYOUT PROBLEMS:", *self.problems]))
+            sys.exit(1)
+        print(f"ok: {ok}; screenshots in {self.out}")
+
     def a(self, method, path, body=None):
         return api(method, path, body, base=self.base, key=self.key)
 
@@ -78,15 +107,6 @@ class TableCheck:
         time.sleep(0.4)
         self.a("POST", "/game/start")
 
-    def to_lobby(self, board):
-        """End and close the game, the players staying (common.reset sends them away)."""
-        if self.a("GET", "/state")["phase"] in ("active", "paused"):
-            self.a("POST", "/game/end")
-            wait(lambda: self.a("GET", "/state")["phase"] not in ("active", "paused"), 10, "the game to end")
-        if self.a("GET", "/state")["phase"] != "idle":
-            self.a("POST", "/game/close")
-        board.wait_for_selector("button.tile", timeout=20000)
-
     def rules_sheet(self, d, title, settings, shot="rules-illustration", top_shot=None):
         """The rules on a phone (games-service D-099): the game's title, this table's `settings` (how many), the
         illustration loaded (screenshot `shot`; `top_shot` also the sheet scrolled to its top), closed again. During a
@@ -110,14 +130,6 @@ class TableCheck:
         if d.locator("#tab-game").count():
             d.locator("#tab-game").click()
 
-    def tap(self, page, selector):
-        """A tap where a finger would land: the middle of the element, through whatever lies on top."""
-        box = page.locator(selector).first.bounding_box()
-        if not box:
-            self.shot(page, "failed-tap")
-            raise AssertionError(f"nothing to tap at {selector}")
-        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-
 
 # A point of a card that no other card covers (a hand's cards overlap): a finger there touches this card, not its
 # neighbour. Tried across, then down, in the order given.
@@ -131,47 +143,3 @@ VISIBLE = """(e, [xs, ys]) => { const r = e.getBoundingClientRect();
 def grab(el, xs=(0.5, 0.3, 0.15, 0.7, 0.85), ys=(0.5, 0.3, 0.7, 0.15, 0.85)):
     """Where a finger touches this card, or None when other cards cover all of it."""
     return el.evaluate(VISIBLE, [list(xs), list(ys)])
-
-
-def sling(d, el, hand, xs=None, drift=10, beyond=0.8):
-    """Push a card up and off the top of the phone's hand (`hand`, a selector): from where a finger touches it, up to
-    `beyond` of a card's height above the hand's top, drifting `drift` px sideways."""
-    b = el.bounding_box()
-    x, y = grab(el, *([xs] if xs else [])) or (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-    top = d.evaluate(f"document.querySelector('{hand}').getBoundingClientRect().top")
-    d.mouse.move(x, y)
-    d.mouse.down()
-    for i in range(1, 21):
-        d.mouse.move(x + drift * i / 20, y + (top - b["height"] * beyond - y) * i / 20)
-        time.sleep(0.012)
-    d.mouse.up()
-
-
-# A slow link for the board's intents (held 400 ms on the socket): what a dropped piece does while it waits shows.
-SLOW_INTENTS = """(on) => { const ws = WebSocket.prototype; ws.__send ??= ws.send;
-  ws.send = on ? function (d) { if (typeof d === "string" && d.includes('"intent"')) return void setTimeout(() => ws.__send.call(this, d), 400);
-    return ws.__send.call(this, d); } : ws.__send; }"""
-
-
-# Follows a dropped piece frame by frame (the piece nearest to where it was last seen, starting at the drop): it must
-# only ever come closer to where it ends, never slide back toward where it came from first; and no piece may show where
-# the dragged one started, which is a jump back (E-035).
-PATH_WATCH = """([sel, x, y, ox, oy]) => { const path = (window.__path = []); window.__home = 0; let p = { x, y };
-  const until = performance.now() + 1200;
-  const look = () => { let best = null, bd = Infinity;
-    for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(), c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      if (Math.hypot(c.x - ox, c.y - oy) < 6) window.__home++;
-      const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
-    if (best) path.push((p = best));
-    if (performance.now() < until) requestAnimationFrame(look); };
-  requestAnimationFrame(look); }"""
-
-
-def settles_smoothly(board, what):
-    time.sleep(1.3)
-    path = board.evaluate("() => window.__path")
-    end = path[-1]
-    d = [((q["x"] - end["x"]) ** 2 + (q["y"] - end["y"]) ** 2) ** 0.5 for q in path]
-    back = max((b - a for a, b in zip(d, d[1:])), default=0)
-    assert back <= 3, f"{what}: moved {back:.0f}px away from where it ends, after the drop"
-    assert board.evaluate("() => window.__home") == 0, f"{what}: jumped back to where it started"

@@ -4,12 +4,11 @@
 //
 // Rules are pure and replayable (D-032 in games-service): all randomness goes through ctx.
 import { count, defineGame, list, type GameContext, type SeatInfo, type StepInfo } from "@game-table/sdk";
+import { biddableFaces, bidText, isRaise, matches, minimumFor, type Call, type Face } from "./assets/bids.js";
 
-export type Face = 1 | 2 | 3 | 4 | 5 | 6;
-export interface Bid {
+export { biddableFaces, bidText, isRaise, matches, minimumFor, type Face };
+export interface Bid extends Call {
   seat: number;
-  quantity: number;
-  face: Face;
 }
 
 export interface Player {
@@ -39,7 +38,6 @@ export interface Reveal {
 }
 
 export interface State {
-  startDice: number;
   onesWild: boolean;
   turnMs: number;
   revealMs: number;
@@ -81,26 +79,6 @@ export function nextActive(s: State, seat: number): number {
     if (!isOut(s.players[cand])) return cand;
   }
   return seat;
-}
-
-/** How many dice count toward a bid on `face`. Wild ones count for every face but one itself. */
-export function matches(dice: readonly Face[], face: Face, onesWild: boolean): number {
-  return dice.filter((d) => d === face || (onesWild && face !== 1 && d === 1)).length;
-}
-
-/** Faces a bid may name: with wild ones, ones can't be bid on (they are already in every count). */
-export const biddableFaces = (onesWild: boolean): Face[] => (onesWild ? [2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6]);
-
-/** Is `q × face` a legal next bid after `prev`? A raise is more dice, or as many of a higher face. */
-export function isRaise(prev: Pick<Bid, "quantity" | "face"> | null, quantity: number, face: number): boolean {
-  if (!prev) return quantity >= 1;
-  return quantity > prev.quantity || (quantity === prev.quantity && face > prev.face);
-}
-
-/** The smallest legal bid on `face` after `prev`. */
-export function minimumFor(prev: Pick<Bid, "quantity" | "face"> | null, face: Face): number {
-  if (!prev) return 1;
-  return face > prev.face ? prev.quantity : prev.quantity + 1;
 }
 
 function roll(ctx: GameContext, n: number): Face[] {
@@ -184,7 +162,6 @@ export default defineGame<State>({
     for (const s of ctx.seats) players[s.seat] = { seat: s.seat, name: s.name, dice: [], roundsLost: 0, callsWon: 0, bids: 0, outInRound: null };
     for (const seat of order) players[seat].dice = roll(ctx, startDice);
     const state: State = {
-      startDice,
       onesWild: settings.onesWild !== false,
       turnMs: Number(settings.turnSeconds ?? 45) * 1000,
       revealMs: Number(settings.revealSeconds ?? 20) * 1000,
@@ -286,7 +263,7 @@ export default defineGame<State>({
     };
   },
 
-  ai(view, seat, ctx, options) {
+  ai(view, _seat, ctx, options) {
     const v = view as ReturnType<typeof publicView> & { myDice: Face[]; myTurn: boolean };
     if (!v.myTurn) return null;
     return chooseMove(v.myDice, v.bid, v.totalDice, v.onesWild, options.character === "bold" ? "bold" : "cautious", ctx.random);
@@ -313,20 +290,12 @@ export default defineGame<State>({
   },
 });
 
-const FACE_WORDS = ["", "one", "two", "three", "four", "five", "six"];
-const FACE_PLURAL = ["", "ones", "twos", "threes", "fours", "fives", "sixes"];
-/** "four fives", "one six": a bid in words (as the UIs write it, assets/dice.js). */
-export function bidText(b: Pick<Bid, "quantity" | "face">): string {
-  return `${b.quantity < 7 ? FACE_WORDS[b.quantity] : b.quantity} ${b.quantity === 1 ? FACE_WORDS[b.face] : FACE_PLURAL[b.face]}`;
-}
-
 /** What everyone may see. Cups stay hidden except in the reveal after a call. */
 function publicView(s: State) {
   return {
     phase: s.phase,
     round: s.round,
     onesWild: s.onesWild,
-    startDice: s.startDice,
     turnMs: s.turnMs,
     revealMs: s.revealMs,
     turn: s.turn,

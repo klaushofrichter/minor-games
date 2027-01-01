@@ -2,7 +2,8 @@
 // every cup laid open with the dice that count lit up. Seat plates show how many dice each player has left.
 // The cups themselves never appear here while bidding: the board only gets the public view.
 import { esc, html, ping, playerColor, playSound, remainingMs, seatPlates, useStyles } from "/shared/board-kit.js";
-import { bidText, clockBar, counts, die, revealSound, shakeSound } from "/games/liars-dice/assets/dice.js";
+import { bidText, counts } from "/games/liars-dice/assets/bids.js";
+import { clockBar, die, revealSound, shakeSound } from "/games/liars-dice/assets/dice.js";
 
 export function mount(root, ctx) {
   useStyles("/games/liars-dice/board.css");

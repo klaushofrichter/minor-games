@@ -100,8 +100,6 @@ export const handSize = (players: number) => (players <= 4 ? 15 : players <= 6 ?
 /** The engine of a round: double twelve first, then one lower each round. */
 export const engineOf = (round: number) => HIGH + 1 - round;
 
-/** A seat's points per round so far, from the results. */
-export const roundScoresOf = (s: Pick<State, "results">, seat: number) => s.results.map((r) => r.scores[seat]);
 /** A seat's points so far. */
 export const totalOf = (s: Pick<State, "results">, seat: number) => s.results.reduce((n, r) => n + r.scores[seat], 0);
 /** Rounds a seat ended by playing its last tile. */
@@ -160,7 +158,7 @@ function deal(s: State, round: number, ctx: GameContext): State {
   });
   const trains: Record<string, Train> = { [MEXICAN]: { owner: null, tiles: [], marker: true } };
   for (const seat of s.order) trains[String(seat)] = { owner: seat, tiles: [], marker: false };
-  const next: State = {
+  return {
     ...s,
     players,
     round,
@@ -173,7 +171,6 @@ function deal(s: State, round: number, ctx: GameContext): State {
     trains,
     boneyard: set.slice(s.order.length * size),
   };
-  return next;
 }
 
 function armTurn(s: State, ctx: GameContext) {
@@ -258,21 +255,18 @@ function play(s: State, seat: number, tile: Tile, train: string, ctx: GameContex
   let next: State = { ...s, players, trains, pending: double ? train : null, turnPlays: s.turnPlays + 1 };
   if (!hand.length) return { state: endRound(next, seat, ctx, events), events };
   // The opening run: in their first turn of the round, a player who plays on their own train goes on while they can.
-  if (!double && s.openingRun && s.opening[seat] && t.owner === seat) {
-    if (legalMoves(next, seat, hand).length) {
-      armTurn(next, ctx);
-      return { state: next, events };
-    }
-    return { state: advance(next, ctx, events), events };
+  if (!double && s.openingRun && s.opening[seat] && t.owner === seat && legalMoves(next, seat, hand).length) {
+    armTurn(next, ctx);
+    return { state: next, events };
   }
   if (double) {
     // A double: the same player plays again, and the double must be covered first.
     next = { ...next, drew: false };
-    if (!legalMoves(next, seat, hand).length && !next.boneyard.length) {
-      next = pass(next, seat, events);
-      next = advance(next, ctx, events);
-    } else armTurn(next, ctx);
-    return { state: next, events };
+    if (legalMoves(next, seat, hand).length || next.boneyard.length) {
+      armTurn(next, ctx);
+      return { state: next, events };
+    }
+    next = pass(next, seat, events);
   }
   return { state: advance(next, ctx, events), events };
 }
@@ -330,7 +324,6 @@ export default defineGame<State>({
     const p = s.players[seat];
     if (!p) return { reject: "You have no seat in this game." };
     if (s.turn !== seat) return { reject: `It's ${s.players[s.turn].name}'s turn.` };
-    const moves = legalMoves(s, seat, p.hand);
     if (intent.name === "play") {
       const pl = (intent.payload ?? {}) as { tile?: unknown; train?: unknown };
       const tile = pl.tile;
@@ -351,7 +344,7 @@ export default defineGame<State>({
       return { state: advance(s, ctx, events), events };
     }
     if (intent.name === "draw") {
-      if (moves.length) return { reject: "You can play a tile, so you can't draw." };
+      if (legalMoves(s, seat, p.hand).length) return { reject: "You can play a tile, so you can't draw." };
       if (s.drew) return { reject: "You have drawn already this turn." };
       if (!s.boneyard.length) return { reject: "Nothing is left to draw." };
       return draw(s, seat, ctx);
@@ -363,11 +356,8 @@ export default defineGame<State>({
     if (id === "turn" && s.phase === "playing") {
       // Out of time: the table plays the tile the steady AI would, or draws.
       const seat = s.turn;
-      const moves = legalMoves(s, seat, s.players[seat].hand);
-      if (moves.length) {
-        const m = chooseMove(viewFor(s, seat), "steady");
-        if (m && m.name === "play") return play(s, seat, m.payload.tile, m.payload.train, ctx, true);
-      }
+      const m = chooseMove(viewFor(s, seat), "steady");
+      if (m?.name === "play") return play(s, seat, m.payload.tile, m.payload.train, ctx, true);
       if (inRun(s, seat) && !s.pending) {
         const events: Events = [{ name: "done", data: { seat, auto: true } }];
         return { state: advance(s, ctx, events), events };
@@ -432,7 +422,7 @@ export default defineGame<State>({
     };
   },
 
-  ai(view, seat, ctx, options) {
+  ai(view, _seat, _ctx, options) {
     return chooseMove(view as SeatView, options.character === "steady" ? "steady" : "planner");
   },
 
@@ -465,20 +455,19 @@ function publicView(s: State) {
     phase: s.phase,
     round: s.round,
     rounds: s.rounds,
-    openingRun: s.openingRun,
-    blank50: s.blank50,
     engine: engineOf(s.round),
     turn: s.turn,
     pending: s.pending,
     /** The player on turn is in their opening run: only their own train is open to them. */
     inRun: s.phase === "playing" && inRun(s, s.turn),
+    /** The trains open to the player on turn; in a seat's view to that player. */
+    open: s.phase === "playing" ? playable(s, s.turn) : [],
     turnMs: s.turnMs,
-    roundMs: s.roundMs,
     boneyard: s.boneyard.length,
     trains: Object.entries(s.trains).map(([id, t]) => ({ id, owner: t.owner, tiles: t.tiles, marker: t.marker, end: openEnd(t, engineOf(s.round)) })),
     players: s.order.map((seat) => {
       const p = s.players[seat];
-      return { seat, name: p.name, tiles: p.hand.length, total: totalOf(s, seat), roundScores: roundScoresOf(s, seat) };
+      return { seat, name: p.name, tiles: p.hand.length, total: totalOf(s, seat) };
     }),
     last: s.results.at(-1) ?? null,
     winners: s.winners,
@@ -493,7 +482,7 @@ function viewFor(s: State, seat: number): SeatView {
   const hand = p ? p.hand : [];
   const moves = myTurn ? legalMoves(s, seat, hand) : [];
   const run = myTurn && inRun(s, seat);
-  return { ...publicView(s), seat, hand, moves, canDraw: myTurn && !moves.length && !s.drew && s.boneyard.length > 0, canDone: run && !s.pending, inRun: run, myTurn };
+  return { ...publicView(s), seat, hand, moves, canDraw: myTurn && !moves.length && !s.drew && s.boneyard.length > 0, canDone: run && !s.pending, inRun: run, open: playable(s, seat), myTurn };
 }
 
 /**

@@ -213,7 +213,7 @@ describe("privacy", () => {
     const board = rt.boardView() as any;
     expect(JSON.stringify(board)).not.toContain('"hand"');
     expect(typeof board.boneyard).toBe("number");
-    expect(board.players[0]).toEqual({ seat: board.players[0].seat, name: expect.any(String), tiles: 15, total: 0, roundScores: [] });
+    expect(board.players[0]).toEqual({ seat: board.players[0].seat, name: expect.any(String), tiles: 15, total: 0 });
   });
 });
 

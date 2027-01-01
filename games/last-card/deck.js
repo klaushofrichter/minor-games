@@ -4,12 +4,10 @@
 // card; if it fits you may play it, else Keep it. Drawn cards come in at the top once the board has thrown them.
 import { esc, useStyles } from "/shared/board-kit.js";
 import { slingDeck } from "/shared/sling.js";
-import { cardFace, FILL, SPEEDS } from "/games/last-card/assets/cards.js";
+import { cardFace, FILL, KINDS, NAMES, SPEEDS } from "/games/last-card/assets/cards.js";
 
 const CW = 76, CH = 114;
 const ORDER = { r: 0, y: 1, g: 2, b: 3, w: 4 };
-const KINDS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "rev", "+2", "wild", "+4"];
-const NAMES = { r: "Red", y: "Yellow", g: "Green", b: "Blue" };
 
 export function mount(root, ctx) {
   useStyles("/games/last-card/deck.css");

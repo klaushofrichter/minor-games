@@ -15,11 +15,13 @@
 // the same state. Exits 1 on any problem.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { seatEdges, type Manifest, type SeatLayout } from "../.games-service/packages/protocol/src/index.ts";
+import type { Manifest } from "../.games-service/packages/protocol/src/index.ts";
+import { shuffle } from "../.games-service/packages/sdk/src/cards.ts";
 import { createRng, type GameDefinition, type SeatInfo } from "../.games-service/packages/sdk/src/index.ts";
 import { GameRuntime, replay, VirtualClock } from "../.games-service/apps/table-host/src/runtime.ts";
 import { settingsWithDefaults } from "../.games-service/apps/table-host/src/games.ts";
 import { LEVEL_NAMES } from "../games/last-card/ai/agent.ts";
+import { seats as tableSeats } from "../tests/harness.ts";
 
 export interface SimOptions {
   players: number;
@@ -42,13 +44,8 @@ export interface SimResult {
   problems: string[];
 }
 
-const NAMES = ["Ann", "Ben", "Cleo", "Dev", "Eli", "Fay", "Gus", "Hal"];
 const EDGE_ORDER = ["south", "east", "north", "west"];
 const tableOrder = (seats: SeatInfo[]) => [...seats].sort((a, b) => EDGE_ORDER.indexOf(a.edge ?? "south") - EDGE_ORDER.indexOf(b.edge ?? "south") || a.seat - b.seat).map((s) => s.seat);
-function tableSeats(n: number): SeatInfo[] {
-  const edges = seatEdges((n <= 2 ? 2 : n <= 4 ? 4 : n <= 6 ? 6 : 8) as SeatLayout);
-  return Array.from({ length: n }, (_, i) => ({ seat: i, playerId: `p${i}`, name: NAMES[i], kind: "ai" as const, edge: edges[i] }));
-}
 
 export function parseLevel(s: string): string {
   const l = s.trim().toLowerCase();
@@ -57,19 +54,14 @@ export function parseLevel(s: string): string {
 }
 
 export function playGame(game: { manifest: Manifest; def: GameDefinition<any> }, o: SimOptions, seed: number, rotate: number) {
-  const seats = tableSeats(o.players);
+  const seats = tableSeats(o.players, "ai");
   const order = tableOrder(seats);
   const lineup = (o.ai?.length ? o.ai : ["normal"]).map(parseLevel);
   const aiOptions: Record<number, Record<string, unknown>> = {};
   const agents: string[] = [];
   // The levels around the table: the list repeated to fill the seats, turned by `rotate`, then seated in an order of
   // the game's own (from its seed), so no level always follows the same other level.
-  const levels = order.map((_, pos) => lineup[(pos + rotate) % lineup.length]);
-  const mix = createRng((seed * 7907 + 3) >>> 0);
-  for (let i = levels.length - 1; i > 0; i--) {
-    const j = Math.floor(mix() * (i + 1));
-    [levels[i], levels[j]] = [levels[j], levels[i]];
-  }
+  const levels = shuffle(order.map((_, pos) => lineup[(pos + rotate) % lineup.length]), createRng((seed * 7907 + 3) >>> 0));
   order.forEach((seat, pos) => {
     const level = levels[pos];
     aiOptions[seat] = { level };

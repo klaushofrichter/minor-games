@@ -1,7 +1,7 @@
 // Roulette rules. Everyone bets at the same time during a betting window; the wheel then spins
 // (one seeded random draw), bets are settled, and after a short result display the next round starts.
 import { count, defineGame, list, mostAward, type GameAward, type GameContext } from "@game-table/sdk";
-import { betKey, colorOf, returnFor, validBet, type Bet, type BetType, type Color } from "./wheel.ts";
+import { betKey, colorOf, returnFor, validBet, type Bet, type BetType, type Color } from "./assets/wheel.js";
 
 export interface SeatResult {
   staked: number;
@@ -83,9 +83,10 @@ function spin(s: State, ctx: GameContext) {
     const staked = total(bets);
     const returned = bets.reduce((a, b) => a + returnFor(b, number), 0);
     balances[seat] += returned;
-    results[seat] = { staked, returned, net: returned - staked };
-    if (returned - staked > 0 && (!biggestWin || returned - staked > biggestWin.amount)) biggestWin = { seat, amount: returned - staked };
-    stats[seat] = tally(stats[seat] ?? noStats(), bets, number, returned - staked);
+    const net = returned - staked;
+    results[seat] = { staked, returned, net };
+    if (net > 0 && (!biggestWin || net > biggestWin.amount)) biggestWin = { seat, amount: net };
+    stats[seat] = tally(stats[seat] ?? noStats(), bets, number, net);
   }
   ctx.setTimer("next", s.resultMs);
   const next: State = { ...s, phase: "result", balances, last: { round: s.round, number, color: colorOf(number), results }, history: [...s.history, number], biggestWin, stats };
@@ -150,10 +151,11 @@ function factsText(f: ReturnType<typeof spinFacts>) {
   return ` Over ${count(f.spins, "spin")}: ${parts.join(", ")}.`;
 }
 
+const statsOf = (s: State, seat: number) => s.stats[seat] ?? noStats();
+
 /** The statistics window's awards (D-150); one that nobody or everybody would get is left out by the SDK and host. */
 function awardsOf(s: State): GameAward[] {
-  const st = (seat: number) => s.stats[seat] ?? noStats();
-  const by = (f: (x: SeatStats) => number) => s.active.map((seat) => ({ seat, score: f(st(seat)) }));
+  const by = (f: (x: SeatStats) => number) => s.active.map((seat) => ({ seat, score: f(statsOf(s, seat)) }));
   const t = (type: BetType) => (x: SeatStats) => x.byType[type] ?? 0;
   const bets = (n: number) => count(n, "bet");
   return [
@@ -306,6 +308,7 @@ export default defineGame<State>({
       bets: s.active.flatMap((seat) => (s.bets[seat] ?? []).map((b) => ({ seat, ...b }))),
       last: s.last,
       history: s.history.slice(-12),
+      bettingMs: s.bettingMs,
       over: s.over,
     };
   },
@@ -317,13 +320,12 @@ export default defineGame<State>({
     const winners = ranked.filter((x) => s.balances[x] === best).map((x) => s.names[x]);
     const net = Object.fromEntries(s.active.map((x) => [s.names[x], s.balances[x] - s.startPoints]));
     const facts = spinFacts(s.history);
-    const st = (seat: number) => s.stats?.[seat] ?? noStats();
     return {
       text: (winners.length === 1 ? `${winners[0]} wins with ${count(best, "point")}.` : `${list(winners)} tie with ${count(best, "point")}.`) + factsText(facts),
       table: {
         columns: ["Player", "Points", "Net", "Bets", "Spins won", "Biggest win", "Best streak"],
         rows: ranked.map((x) => {
-          const t = st(x);
+          const t = statsOf(s, x);
           const placed = Object.values(t.byType).reduce((a, b) => a + (b ?? 0), 0);
           const net = s.balances[x] - s.startPoints;
           return [s.names[x], s.balances[x], `${net > 0 ? "+" : ""}${net}`, placed, `${t.won} of ${t.played}`, t.biggest ? `+${t.biggest}` : "–", t.bestStreak];

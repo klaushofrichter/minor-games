@@ -1,9 +1,7 @@
 // Roulette board UI: a spinning European wheel and the betting layout with everyone's chips.
 import { html, ping, playerColor, playSound, remainingMs, seatPlates, svg, useStyles } from "/shared/board-kit.js";
+import { betKey, colorOf, SPIN_MS, WHEEL_ORDER, wins } from "/games/roulette/assets/wheel.js";
 
-const ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
-const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
-const color = (n) => (n === 0 ? "green" : RED.has(n) ? "red" : "black");
 const STEP = 360 / 37;
 const short = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 
@@ -55,7 +53,7 @@ const openSound = (ctx, t, out) => {
 };
 /** The last seconds to bet: a quiet tick per second. */
 const tickSound = (ctx, t, out) => burst(ctx, out, t, { from: 2400, q: 9, dur: 0.025, gain: 0.18 });
-const SPIN_S = 5.2; // as .rl-spin's transition in board.css
+const SPIN_S = SPIN_MS / 1000; // as .rl-spin's transition in board.css
 /**
  * The spin, timed to the wheel's 5.2 s ease-out: the wheel's rumble dying away, the ball running fast round the rim
  * and slowing, dropping onto the frets and bouncing pocket to pocket, then settling as the number is revealed.
@@ -100,8 +98,6 @@ const numberCell = (n) => {
   const row = 2 - ((n - 1) % 3);
   return { x: LEFT + ZW + col * CW, y: ROWS_Y(row), w: CW, h: CH };
 };
-/** The layout cell a bet sits on, as the rect's data-key: "straight:17", "dozen:2", "red". */
-const cellKey = (bet) => (bet.type === "straight" || bet.target ? `${bet.type}:${bet.target}` : bet.type);
 const DOZ_Y = TOP + 3 * CH, DOZ_H = 70, EVEN_Y = DOZ_Y + DOZ_H, EVEN_H = 70;
 function cellFor(bet) {
   switch (bet.type) {
@@ -112,7 +108,7 @@ function cellFor(bet) {
     case "dozen":
       return { x: LEFT + ZW + (bet.target - 1) * 4 * CW, y: DOZ_Y, w: 4 * CW, h: DOZ_H };
     default: {
-      const i = ["low", "even", "red", "black", "odd", "high"].indexOf(bet.type);
+      const i = OUTSIDE.findIndex((o) => o.type === bet.type);
       return { x: LEFT + ZW + i * 2 * CW, y: EVEN_Y, w: 2 * CW, h: EVEN_H };
     }
   }
@@ -126,20 +122,6 @@ const OUTSIDE = [
   { type: "high", label: "19 to 36" },
 ];
 
-function wins(bet, n) {
-  switch (bet.type) {
-    case "straight": return bet.target === n;
-    case "red": return color(n) === "red";
-    case "black": return color(n) === "black";
-    case "odd": return n !== 0 && n % 2 === 1;
-    case "even": return n !== 0 && n % 2 === 0;
-    case "low": return n >= 1 && n <= 18;
-    case "high": return n >= 19;
-    case "dozen": return n !== 0 && Math.ceil(n / 12) === bet.target;
-    case "column": return n !== 0 && ((n - 1) % 3) + 1 === bet.target;
-  }
-}
-
 function buildWheel() {
   const s = svg("svg", { viewBox: "0 0 600 600", class: "rl-wheel" });
   const defs = svg("defs", {}, s);
@@ -152,13 +134,13 @@ function buildWheel() {
   svg("circle", { cx: 300, cy: 300, r: 298, fill: "url(#rl-wood)" }, s);
   const spin = svg("g", { class: "rl-spin" }, s);
   const R1 = 268, R0 = 205;
-  ORDER.forEach((n, i) => {
+  WHEEL_ORDER.forEach((n, i) => {
     const a0 = ((i - 0.5) * STEP - 90) * (Math.PI / 180);
     const a1 = ((i + 0.5) * STEP - 90) * (Math.PI / 180);
     const p = (r, a) => `${300 + r * Math.cos(a)} ${300 + r * Math.sin(a)}`;
     svg("path", {
       d: `M ${p(R0, a0)} L ${p(R1, a0)} A ${R1} ${R1} 0 0 1 ${p(R1, a1)} L ${p(R0, a1)} A ${R0} ${R0} 0 0 0 ${p(R0, a0)} Z`,
-      fill: n === 0 ? "#1f7a4d" : RED.has(n) ? "#a8322a" : "#141516",
+      fill: n === 0 ? "#1f7a4d" : colorOf(n) === "red" ? "#a8322a" : "#141516",
       stroke: "#d6a94a",
       "stroke-width": 1.5,
     }, spin);
@@ -184,24 +166,22 @@ function buildLayout() {
   const add = (bet, cls, label, labelCls = "lbl") => {
     const c = cellFor(bet);
     const r = svg("rect", { x: c.x, y: c.y, width: c.w, height: c.h, rx: 6, class: `rl-cell ${cls}` }, cells);
-    r.dataset.key = cellKey(bet);
+    r.dataset.key = betKey(bet);
     if (label) {
       const y = labelCls === "num" ? c.y + c.h / 2 : c.y + 24; // outside labels sit high so chips can sit below
       const t = svg("text", { x: c.x + c.w / 2, y, "text-anchor": "middle", "dominant-baseline": "middle", class: labelCls }, s);
       t.textContent = label;
     }
-    return r;
   };
   add({ type: "straight", target: 0 }, "green", "0", "num");
-  for (let n = 1; n <= 36; n++) add({ type: "straight", target: n }, color(n), String(n), "num");
+  for (let n = 1; n <= 36; n++) add({ type: "straight", target: n }, colorOf(n), String(n), "num");
   for (let c = 1; c <= 3; c++) add({ type: "column", target: c }, "out", "2 to 1");
   ["1st 12", "2nd 12", "3rd 12"].forEach((l, i) => add({ type: "dozen", target: i + 1 }, "out", l));
   for (const o of OUTSIDE) {
-    const r = add({ type: o.type }, "out", o.label);
+    add({ type: o.type }, "out", o.label);
     if (o.type === "red" || o.type === "black") {
       const c = cellFor({ type: o.type });
       svg("path", { d: `M ${c.x + c.w / 2} ${c.y + 12} l 30 23 l -30 23 l -30 -23 Z`, fill: o.type === "red" ? "#a8322a" : "#141516", stroke: "#f3eee2", "stroke-width": 2 }, s);
-      r.dataset.diamond = "1";
     }
   }
   const chips = svg("g", {}, s);
@@ -255,7 +235,7 @@ export function mount(root) {
       lastSecs = null;
       return;
     }
-    const total = Math.max(1000, (Number(info?.settings?.bettingSeconds) || 25) * 1000);
+    const total = Math.max(1000, view.bettingMs);
     const secs = Math.ceil(ms / 1000);
     clockSecs.textContent = secs;
     clockLeft.setAttribute("stroke-dashoffset", String(CLOCK_C * (1 - Math.min(1, ms / total))));
@@ -266,7 +246,7 @@ export function mount(root) {
   }, 200);
 
   function spinTo(n) {
-    const i = ORDER.indexOf(n);
+    const i = WHEEL_ORDER.indexOf(n);
     const target = -i * STEP;
     const delta = (((target - rotation) % 360) + 360) % 360;
     rotation += 360 * 5 + delta;
@@ -280,7 +260,7 @@ export function mount(root) {
     layout.chips.innerHTML = "";
     const perCell = {};
     for (const b of v.bets) {
-      (perCell[cellKey(b)] ??= []).push(b);
+      (perCell[betKey(b)] ??= []).push(b);
     }
     const shown = new Set();
     for (const list of Object.values(perCell)) {
@@ -297,7 +277,7 @@ export function mount(root) {
         const cy = baseY + (Math.floor(k / cols) - (rows - 1) / 2) * gap;
         // The outer group places the chip; the inner one drops in. A CSS animation of `transform` on the placed group
         // would replace its position, and every chip would sit in the layout's corner.
-        const id = `${b.seat}:${cellKey(b)}:${b.amount}:${k}`;
+        const id = `${b.seat}:${betKey(b)}:${b.amount}:${k}`;
         shown.add(id);
         const at = svg("g", { transform: `translate(${cx} ${cy})` }, layout.chips);
         const g = svg("g", { class: `rl-chip${shownChips.has(id) ? "" : " new"}` }, at);
@@ -358,14 +338,14 @@ export function mount(root) {
         const history = v.history;
         const live = events.some((e) => e.name === "wheelSpun");
         pendingReveal = () => {
-          if (live) playSound(info, "roulette-reveal", revealSound(Object.values(last.results ?? {}).some((r) => r.net > 0)));
+          if (live) playSound(info, "roulette-reveal", revealSound(Object.values(last.results).some((r) => r.net > 0)));
           wheel.ball.setAttribute("opacity", 1);
           box.querySelector(".rl-msg").innerHTML = `${last.number} <span style="color:${last.color === "red" ? "#e0544a" : last.color === "green" ? "#3fbf7f" : "#cfcfcf"}">${last.color}</span>`;
           markWinners(last.number);
           renderHistory(history);
           plates();
         };
-        revealTimer = setTimeout(revealNow, events.some((e) => e.name === "wheelSpun") ? 5200 : 0);
+        revealTimer = setTimeout(revealNow, live ? SPIN_MS : 0);
       } else if (v.phase === "betting") {
         // A short result time: the next round's betting can arrive before the wheel stops. Reveal the spin at once,
         // so the reveal can't later overwrite "Place your bets".
@@ -410,6 +390,6 @@ export function mount(root) {
   }
 
   function renderHistory(h) {
-    box.querySelector(".rl-history").innerHTML = h.map((n) => `<span class="${color(n)}">${n}</span>`).join("");
+    box.querySelector(".rl-history").innerHTML = h.map((n) => `<span class="${colorOf(n)}">${n}</span>`).join("");
   }
 }

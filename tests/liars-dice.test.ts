@@ -2,7 +2,6 @@
 // the AI, summaries and exact replay. Everything runs on games-service's own runtime (tests/harness.ts).
 import { beforeAll, describe, expect, it } from "vitest";
 // @ts-ignore: a plain browser module of the game, with no types
-import { bidText as uiBidText } from "../games/liars-dice/assets/dice.js";
 import {
   bidOf,
   bidText,
@@ -81,9 +80,7 @@ describe("helpers", () => {
     expect(minimumFor(prev, 4)).toBe(4);
     expect(minimumFor(prev, 2)).toBe(4);
   });
-  it("writes a bid as the board and phones do (rules.ts and assets/dice.js keep twin copies)", () => {
-    // The rules can't import the browser module, so the two copies are held equal here (E-067).
-    for (let quantity = 1; quantity <= 30; quantity++) for (let face = 1; face <= 6; face++) expect(bidText({ quantity, face: face as Face })).toBe(uiBidText({ quantity, face }));
+  it("writes a bid in words", () => {
     expect(bidText({ quantity: 4, face: 5 })).toBe("four fives");
   });
 });
@@ -106,7 +103,7 @@ describe("setup", () => {
 
   it("uses the manifest defaults", () => {
     const { state } = start(game, 2);
-    expect(state()).toMatchObject({ startDice: 5, onesWild: true, turnMs: 45000, revealMs: 20000 });
+    expect(state()).toMatchObject({ onesWild: true, turnMs: 45000, revealMs: 20000 });
   });
 
   it("picks different starting players and cups for different seeds", () => {
