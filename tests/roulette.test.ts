@@ -1,11 +1,12 @@
 // Roulette (from games-service, M-007): wheel math, rules, AI simulation invariants, replay, and play through a real host.
 import { beforeAll, describe, expect, it } from "vitest";
-import { colorOf, PAYOUT, RED, returnFor, validBet, WHEEL_ORDER, wins } from "../games/roulette/wheel.ts";
+import { colorOf, PAYOUT, RED, returnFor, validBet, WHEEL_ORDER, wins } from "../games/roulette/assets/wheel.js";
 import { GAMES_DIR, loadGame, replay, replaysExactly, start } from "./harness.ts";
+import { begin } from "./host-kit.ts";
 import { sleep, testHost } from "../.games-service/tests/helpers.ts";
 import { runSimulation } from "../.games-service/apps/table-host/src/simulation.ts";
 import { LogStore } from "../.games-service/apps/table-host/src/logs.ts";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -122,15 +123,23 @@ describe("rules", () => {
   });
 });
 
+/** AI-only games as the table runs them: the simulation's result and the log of each game. */
+async function simulated(o: Parameters<typeof runSimulation>[1]) {
+  const dir = await mkdtemp(join(tmpdir(), "roulette-sim-"));
+  try {
+    const logs = new LogStore(dir);
+    const r = await runSimulation({ ...game, dir: "" }, o, logs, "test");
+    return { r, games: (await LogStore.unzip((await logs.read(r.logId))!)).games };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 describe("AI simulation", () => {
   it("plays many games for every style without losing or creating points out of thin air", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "roulette-sim-"));
-    const logs = new LogStore(dir);
-    const g = { manifest: game.manifest, def: game.def, dir: "" };
     for (const style of ["conservative", "aggressive", "erratic"]) {
-      const r = await runSimulation(g, { players: 4, games: 40, seed: 11, settings: { rounds: 20 }, aiOptions: { character: style } }, logs, "test");
+      const { r, games } = await simulated({ players: 4, games: 40, seed: 11, settings: { rounds: 20 }, aiOptions: { character: style } });
       expect(r.games.every((x) => x.reason === "finished")).toBe(true);
-      const { games } = await LogStore.unzip((await logs.read(r.logId))!);
       for (const log of games) {
         const end = log.at(-1) as any;
         const balances = Object.values(end.summary.highlights.balances) as number[];
@@ -145,10 +154,7 @@ describe("AI simulation", () => {
   });
 
   it("aggressive players spread more bets than conservative ones", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "roulette-sim-"));
-    const logs = new LogStore(dir);
-    const r = await runSimulation({ ...game, dir: "" }, { players: 2, games: 10, seed: 5, settings: { rounds: 5 }, aiOptions: [{ character: "conservative" }, { character: "aggressive" }] }, logs, "test");
-    const { games } = await LogStore.unzip((await logs.read(r.logId))!);
+    const { games } = await simulated({ players: 2, games: 10, seed: 5, settings: { rounds: 5 }, aiOptions: [{ character: "conservative" }, { character: "aggressive" }] });
     const bets = [0, 0];
     for (const log of games) for (const rec of log as any[]) if (rec.t === "intent" && rec.accepted && rec.intent.name === "placeBet") bets[rec.seat]++;
     expect(bets[1]).toBeGreaterThan(bets[0] * 2);
@@ -158,10 +164,7 @@ describe("AI simulation", () => {
 
 describe("statistics (D-150)", () => {
   it("ends with a player table, the wheel's facts and awards", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "roulette-sim-"));
-    const logs = new LogStore(dir);
-    const r = await runSimulation({ ...game, dir: "" }, { players: 6, games: 3, seed: 7, settings: { rounds: 30 }, aiOptions: { character: "aggressive" } }, logs, "test");
-    const { games } = await LogStore.unzip((await logs.read(r.logId))!);
+    const { games } = await simulated({ players: 6, games: 3, seed: 7, settings: { rounds: 30 }, aiOptions: { character: "aggressive" } });
     for (const log of games) {
       const summary = (log.at(-1) as any).summary;
       expect(summary.table.columns).toEqual(["Player", "Points", "Net", "Bets", "Spins won", "Biggest win", "Best streak"]);
@@ -192,10 +195,7 @@ describe("statistics (D-150)", () => {
   });
 
   it("gives AI players some variety: numbers too, not only even-money chances", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "roulette-sim-"));
-    const logs = new LogStore(dir);
-    const r = await runSimulation({ ...game, dir: "" }, { players: 4, games: 4, seed: 3, settings: { rounds: 20 }, aiOptions: { character: "conservative" } }, logs, "test");
-    const { games } = await LogStore.unzip((await logs.read(r.logId))!);
+    const { games } = await simulated({ players: 4, games: 4, seed: 3, settings: { rounds: 20 }, aiOptions: { character: "conservative" } });
     const types = new Set<string>();
     for (const log of games) for (const rec of log as any[]) if (rec.t === "intent" && rec.accepted && rec.intent.name === "placeBet") types.add(rec.intent.payload.type);
     expect(types).toContain("straight");
@@ -210,9 +210,7 @@ describe("through the table host", () => {
     const t = await testHost({ gamesDir: GAMES_DIR, aiDelayMs: 1000, allowNoLocalPlayer: true });
     try {
       await t.ok("POST", "/layout", { seats: 6 });
-      for (let k = 0; k < 6; k++) await t.ok("POST", "/ai", {});
-      await t.ok("POST", "/game/select", { gameId: "roulette", settings: { rounds: 1, bettingSeconds: 5, resultSeconds: 2 } });
-      await t.ok("POST", "/game/start");
+      await begin(t, "roulette", [], { rounds: 1, bettingSeconds: 5, resultSeconds: 2 }, 6);
       const t0 = Date.now();
       let board: any;
       for (;;) {
@@ -235,11 +233,7 @@ describe("through the table host", () => {
     try {
       const a = await t.joinDeck("Ann");
       const b = await t.joinDeck("Ben");
-      await t.ok("POST", "/ai", {});
-      await t.ok("POST", "/game/select", { gameId: "roulette", settings: { rounds: 1, bettingSeconds: 30, resultSeconds: 2 } });
-      await a.request("lobby", "ready", { ready: true });
-      await b.request("lobby", "ready", { ready: true });
-      await t.ok("POST", "/game/start");
+      await begin(t, "roulette", [a, b], { rounds: 1, bettingSeconds: 30, resultSeconds: 2 }, 1);
       const first = await a.waitView((v) => v.view.phase === "betting");
       expect(first.timers.betting).toBeGreaterThan(first.now + 25_000);
 
@@ -282,10 +276,7 @@ describe("regressions from review", () => {
     const t = await testHost({ gamesDir: GAMES_DIR });
     try {
       const a = await t.joinDeck("Ann");
-      await t.ok("POST", "/ai", {});
-      await t.ok("POST", "/game/select", { gameId: "roulette", settings: { rounds: 2, bettingSeconds: 5, resultSeconds: 2 } });
-      await a.request("lobby", "ready", { ready: true });
-      await t.ok("POST", "/game/start");
+      await begin(t, "roulette", [a], { rounds: 2, bettingSeconds: 5, resultSeconds: 2 }, 1);
       await a.waitView((v) => v.view.phase === "betting");
       await a.request("game", "intent", { name: "done" });
       await a.waitView((v) => v.view.round === 2 && v.view.phase === "betting", );

@@ -17,7 +17,7 @@ export function mount(root, ctx) {
     <div class="card mtd-result" hidden></div></div>`;
   const $ = (s) => root.querySelector(s);
   let view = null, info = null, picked = null, busy = false, gone = false, wasMyTurn = false;
-  let sortBy = "number";
+  let sortBy = "number", handHtml = "";
 
   const name = (seat) => view.players.find((p) => p.seat === seat)?.name ?? "?";
   const colorOf = (t) => (t.owner === null ? MEXICAN : playerColor(info, t.owner));
@@ -43,7 +43,7 @@ export function mount(root, ctx) {
 
     // Trains: on your turn the ones you may use; otherwise every open train, to plan ahead.
     // (In an opening run that is your own train only.)
-    const open = v.trains.filter((t) => (v.pending ? t.id === v.pending : t.owner === v.seat || (!v.inRun && (t.owner === null || t.marker))));
+    const open = v.trains.filter((t) => v.open.includes(t.id));
     const targets = picked ? movesFor(picked).map((m) => m.train) : [];
     $(".mtd-trains").innerHTML = open
       .map((t) => `<button type="button" class="mtd-train ${targets.includes(t.id) ? "hit" : picked ? "dim" : ""}" data-train="${esc(t.id)}" style="--c:${colorOf(t)}" ${v.myTurn ? "" : "disabled"}>
@@ -54,13 +54,14 @@ export function mount(root, ctx) {
     const hand = [...v.hand].sort((a, b) => (sortBy === "pips" ? b[0] + b[1] - (a[0] + a[1]) : a[1] - b[1] || a[0] - b[0]));
     $(".mtd-count").textContent = hand.length;
     $(".mtd-sort").textContent = sortBy === "pips" ? "Heaviest first" : "By number";
-    $(".mtd-hand").innerHTML = hand
+    const markup = hand
       .map((t) => {
         const ok = v.myTurn && movesFor(t).length > 0;
         const sel = picked && same(picked, t);
         return `<button type="button" class="mtd-tile ${ok ? "ok" : v.myTurn ? "no" : ""} ${sel ? "sel" : ""}" data-t="${t[0]},${t[1]}" aria-label="Tile ${t[0]} and ${t[1]}">${uprightTile(t[0], t[1], 30)}</button>`;
       })
       .join("");
+    if (markup !== handHtml) $(".mtd-hand").innerHTML = handHtml = markup;
     $(".mtd-draw").disabled = !v.canDraw || busy;
     $(".mtd-draw").hidden = !v.myTurn || v.moves.length > 0;
     $(".mtd-done").hidden = !v.canDone;

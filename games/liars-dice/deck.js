@@ -1,11 +1,8 @@
 // Liar's Dice phone: your own cup (nobody else's), the bid to beat, and on your turn a bid builder (how many,
 // which face) plus "Liar!". The builder starts at the cheapest raise on the face you hold most.
 import { esc, remainingMs } from "/shared/board-kit.js";
-import { bidText, clockBar, counts, die } from "/games/liars-dice/assets/dice.js";
-
-const counted = (cup, face, wild) => cup.filter((d) => counts(d, face, wild)).length;
-const faces = (wild) => (wild ? [2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6]);
-const minFor = (bid, face) => (!bid ? 1 : face > bid.face ? bid.quantity : bid.quantity + 1);
+import { biddableFaces, bidText, counts, isRaise, matches, minimumFor } from "/games/liars-dice/assets/bids.js";
+import { clockBar, die } from "/games/liars-dice/assets/dice.js";
 
 export function mount(root, ctx) {
   root.innerHTML = `<style>
@@ -46,25 +43,25 @@ export function mount(root, ctx) {
 
   /** Start the builder at the cheapest raise on the face this player holds most (ties: the higher face). */
   function preset(v) {
-    const best = faces(v.onesWild).reduce((a, f) => (counted(v.myDice, f, v.onesWild) >= counted(v.myDice, a, v.onesWild) ? f : a));
-    pick = { face: best, quantity: minFor(v.bid, best) };
+    const best = biddableFaces(v.onesWild).reduce((a, f) => (matches(v.myDice, f, v.onesWild) >= matches(v.myDice, a, v.onesWild) ? f : a));
+    pick = { face: best, quantity: minimumFor(v.bid, best) };
   }
 
   function drawBuilder() {
     const v = view;
-    $(".ld-faces").style.gridTemplateColumns = `repeat(${faces(v.onesWild).length}, 1fr)`;
-    $(".ld-faces").innerHTML = faces(v.onesWild)
+    $(".ld-faces").style.gridTemplateColumns = `repeat(${biddableFaces(v.onesWild).length}, 1fr)`;
+    $(".ld-faces").innerHTML = biddableFaces(v.onesWild)
       .map((f) => `<button type="button" data-face="${f}" class="${f === pick.face ? "picked" : ""}" aria-label="Face ${f}">${die(f, { size: 36 })}</button>`)
       .join("");
     $(".ld-qty .n").textContent = pick.quantity;
-    const legal = pick.quantity <= v.totalDice && (!v.bid || pick.quantity > v.bid.quantity || (pick.quantity === v.bid.quantity && pick.face > v.bid.face));
+    const legal = pick.quantity <= v.totalDice && isRaise(v.bid, pick.quantity, pick.face);
     const b = $(".ld-bid");
     b.textContent = `Bid ${bidText(pick)}`;
     b.disabled = !legal || busy;
     $(".ld-liar").disabled = !v.bid || busy;
     $(".ld-qty [data-q='-1']").disabled = pick.quantity <= 1;
     $(".ld-qty [data-q='1']").disabled = pick.quantity >= v.totalDice;
-    const mine = counted(v.myDice, pick.face, v.onesWild);
+    const mine = matches(v.myDice, pick.face, v.onesWild);
     $(".ld-hint").textContent = !legal ? `Raise: more than ${v.bid.quantity}, or ${v.bid.quantity} of a higher face` : `You hold ${mine} of them${v.onesWild && pick.face !== 1 ? " (wild ones included)" : ""}`;
   }
 
@@ -84,7 +81,7 @@ export function mount(root, ctx) {
     if (!b || !view?.myTurn) return;
     if (b.dataset.face) {
       pick.face = Number(b.dataset.face);
-      pick.quantity = Math.max(pick.quantity, minFor(view.bid, pick.face));
+      pick.quantity = Math.max(pick.quantity, minimumFor(view.bid, pick.face));
     } else if (b.dataset.q) pick.quantity = Math.min(view.totalDice, Math.max(1, pick.quantity + Number(b.dataset.q)));
     else if (b.classList.contains("ld-bid")) return void send("bid", { ...pick });
     else if (b.classList.contains("ld-liar")) return void send("liar");

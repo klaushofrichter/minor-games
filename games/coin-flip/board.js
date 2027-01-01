@@ -1,8 +1,7 @@
 // Coin Flip board UI (D-091): which round, the coin, everyone's pick once the coin is in the air, a countdown
 // while people choose, and per-player statistics when all rounds are played. Plates at each seat show scores.
 import { esc, html, ping, playerColor, playSound, remainingMs, seatPlates } from "/shared/board-kit.js";
-
-const SPIN_MS = 1100;
+import { SPIN_MS } from "/games/coin-flip/assets/spin.js";
 
 // Sound effects (D-092), synthesised: no audio files to ship.
 /** The coin in the air: a flick, then a ringing whirr whose rings slow down as it spins. */

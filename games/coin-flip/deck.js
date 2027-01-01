@@ -1,7 +1,6 @@
 // Coin Flip deck UI: two big buttons, the countdown while choosing, and how the last round went for you (D-091).
 import { esc, remainingMs } from "/shared/board-kit.js";
-
-const SPIN_MS = 1100; // the coin's time in the air on the board (board.js)
+import { SPIN_MS } from "/games/coin-flip/assets/spin.js";
 
 export function mount(root, ctx) {
   root.innerHTML = `<div class="card"><div class="stat"><span class="eyebrow cf-round"></span><span class="n cf-score"></span></div>

@@ -1,19 +1,16 @@
 // Roulette deck UI: balance, chip size, outside bets, number pad, and the result of each spin.
 import { esc, remainingMs, useStyles } from "/shared/board-kit.js";
+import { betKey, colorOf, SPIN_MS } from "/games/roulette/assets/wheel.js";
 
-const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
-const color = (n) => (n === 0 ? "green" : RED.has(n) ? "red" : "black");
 const CHIPS = [10, 25, 50, 100, 250, 500];
 /** The chips on offer: the smallest bet allowed, and the usual ones above it up to the maximum per spot. */
 const chipsFor = (v) => [v.minBet, ...CHIPS.filter((c) => c > v.minBet && c <= v.maxBet)];
-const SPIN_MS = 5200; // the board's wheel (SPIN_S in board.js)
 const OUTSIDE = [
   ["red", null, "Red"], ["black", null, "Black"], ["even", null, "Even"],
   ["odd", null, "Odd"], ["low", null, "1–18"], ["high", null, "19–36"],
   ["dozen", 1, "1st 12"], ["dozen", 2, "2nd 12"], ["dozen", 3, "3rd 12"],
   ["column", 1, "Col 1"], ["column", 2, "Col 2"], ["column", 3, "Col 3"],
 ];
-const keyOf = (type, target) => (target === null || target === undefined ? type : `${type}:${target}`);
 
 export function mount(root, ctx) {
   useStyles("/games/roulette/deck.css");
@@ -36,7 +33,7 @@ export function mount(root, ctx) {
       <div class="rd-out">${OUTSIDE.map(([t, n, l]) => `<button data-type="${t}" ${n ? `data-target="${n}"` : ""} class="${t === "red" || t === "black" ? t : ""}">${l}</button>`).join("")}</div>
       <div class="rd-section" style="margin-top:14px">Numbers · pays 35 to 1</div>
       <div class="rd-nums"><button data-type="straight" data-target="0" class="green">0</button>${Array.from({ length: 36 }, (_, i) => i + 1)
-        .map((n) => `<button data-type="straight" data-target="${n}" class="${color(n)}">${n}</button>`)
+        .map((n) => `<button data-type="straight" data-target="${n}" class="${colorOf(n)}">${n}</button>`)
         .join("")}</div>
     </div>
     <div class="rd-actions"><button class="rd-clear">Clear</button><button class="primary rd-done">Done betting</button></div>`;
@@ -81,9 +78,9 @@ export function mount(root, ctx) {
     const markup = chips.map((c) => `<button data-chip="${c}" class="${c === chip ? "on" : ""}">${c}</button>`).join("");
     if (markup !== shownChips) root.querySelector(".rd-chips").innerHTML = shownChips = markup;
 
-    const mine = Object.fromEntries(v.myBets.map((b) => [keyOf(b.type, b.target), b.amount]));
+    const mine = Object.fromEntries(v.myBets.map((b) => [betKey(b), b.amount]));
     root.querySelectorAll("[data-type]").forEach((b) => {
-      const amt = mine[keyOf(b.dataset.type, b.dataset.target === undefined ? null : Number(b.dataset.target))];
+      const amt = mine[betKey({ type: b.dataset.type, target: b.dataset.target })];
       b.querySelector(".rd-badge")?.remove();
       if (amt) b.insertAdjacentHTML("beforeend", `<span class="rd-badge">${amt}</span>`);
     });

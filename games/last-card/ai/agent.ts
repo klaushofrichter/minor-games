@@ -21,9 +21,8 @@
 // test player that saw the next player's hand won only 27.7 % at four, par 25 %), and Easy far behind.
 //
 // Randomness comes only from the AI's own stream (ctx.random), so a simulation with a seed plays the same game again.
-import type { Card, Color, Discard, Kind } from "../rules.ts";
-
-const COLORS: Color[] = ["r", "y", "g", "b"];
+import { COLORS, fullDeck, type Card, type Color, type Kind } from "../cards.ts";
+import type { Discard } from "../rules.ts";
 
 export interface Intent {
   name: string;
@@ -48,37 +47,39 @@ export interface SeatView {
   playable: number[];
   canDraw: boolean;
   canKeep: boolean;
-  drewId?: number | null;
+  drewId: number | null;
   color: Color;
   top: Discard | null;
   next: number;
-  dir?: 1 | -1;
-  turn?: number;
-  order?: number[];
+  dir: 1 | -1;
+  turn: number;
+  order: number[];
   counts: Record<number, number>;
-  totals?: Record<number, number>;
-  target?: number;
+  totals: Record<number, number>;
+  target: number;
   phase: "playing" | "roundOver" | "over";
   myTurn: boolean;
-  seen?: Seen;
+  seen: Seen;
 }
 
 export const LEVEL_NAMES = ["easy", "normal", "hard"] as const;
-export type Level = (typeof LEVEL_NAMES)[number];
 
 const isNumber = (k: Kind) => /^\d$/.test(k);
 const isWild = (c: Pick<Card, "c">) => c.c === "w";
 const play = (c: Card, color?: Color): Intent => ({ name: "play", payload: { id: c.id, ...(c.c === "w" ? { color } : {}) } });
 const DRAW: Intent = { name: "draw", payload: null };
 const KEEP: Intent = { name: "keep", payload: null };
+/** The cards that may be played now (none off turn). */
+const fitting = (v: SeatView) => v.hand.filter((c) => v.playable.includes(c.id));
+/** With no card that fits: keep the card just drawn, or draw one (null off turn). */
+const noCard = (v: SeatView) => (v.canKeep ? KEEP : v.canDraw ? DRAW : null);
 
 // ---------- Normal: the AI as it was before levels ----------
 
 /** The Normal AI's move: hit a nearly finished next player hard, keep wilds for later, play the colour it holds most of. */
 export function chooseMove(v: SeatView): Intent | null {
-  if (!v.myTurn || v.phase !== "playing") return null;
-  const cards = v.hand.filter((c) => v.playable.includes(c.id));
-  if (!cards.length) return v.canKeep ? KEEP : v.canDraw ? DRAW : null;
+  const cards = fitting(v);
+  if (!cards.length) return noCard(v);
   const held = (c: Color) => v.hand.filter((x) => x.c === c).length;
   const best = [...COLORS].sort((a, b) => held(b) - held(a))[0];
   const danger = (v.counts[v.next] ?? 7) <= 2;
@@ -93,7 +94,7 @@ export function chooseMove(v: SeatView): Intent | null {
     return n;
   };
   const pick = cards.reduce((a, b) => (score(b) > score(a) ? b : a));
-  return { name: "play", payload: { id: pick.id, ...(pick.c === "w" ? { color: best } : {}) } };
+  return play(pick, best);
 }
 
 // ---------- Easy ----------
@@ -102,9 +103,8 @@ export function chooseMove(v: SeatView): Intent | null {
 export const E = { draw: 0.1 };
 /** Easy: any card that fits, at random; one time in ten it draws although a card fits. */
 export function easyMove(v: SeatView, ctx: AgentContext): Intent | null {
-  if (!v.myTurn || v.phase !== "playing") return null;
-  const cards = v.hand.filter((c) => v.playable.includes(c.id));
-  if (!cards.length) return v.canKeep ? KEEP : v.canDraw ? DRAW : null;
+  const cards = fitting(v);
+  if (!cards.length) return noCard(v);
   if (v.canDraw && ctx.random() < E.draw) return DRAW;
   const pick = cards[Math.floor(ctx.random() * cards.length)];
   if (!isWild(pick)) return play(pick);
@@ -115,22 +115,15 @@ export function easyMove(v: SeatView, ctx: AgentContext): Intent | null {
 
 // ---------- Hard ----------
 
-const DECK: Record<string, number> = (() => {
-  const d: Record<string, number> = {};
-  for (const c of COLORS) {
-    d[`${c}0`] = 1;
-    for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "rev", "+2"]) d[c + k] = 2;
-  }
-  d["wwild"] = 4;
-  d["w+4"] = 4;
-  return d;
-})();
+/** The whole deck as "colour+kind" → how many. */
+const DECK: Record<string, number> = {};
+for (const c of fullDeck()) DECK[c.c + c.k] = (DECK[c.c + c.k] ?? 0) + 1;
 
 /** The cards this seat has not seen: the deck less its own hand and the discard pile since the last turn-over. */
 export function unseen(v: SeatView): Record<string, number> {
   const u = { ...DECK };
   for (const c of v.hand) u[c.c + c.k] = Math.max(0, (u[c.c + c.k] ?? 0) - 1);
-  for (const [key, n] of Object.entries(v.seen?.pile ?? {})) u[key] = Math.max(0, (u[key] ?? 0) - n);
+  for (const [key, n] of Object.entries(v.seen.pile)) u[key] = Math.max(0, (u[key] ?? 0) - n);
   return u;
 }
 
@@ -160,7 +153,7 @@ export const noneOf = (good: number, total: number, n: number) => Math.pow(Math.
 
 /** Seats in playing order from `from`, going `dir`. */
 function stepFrom(v: SeatView, from: number, dir: 1 | -1, n = 1): number {
-  const order = v.order ?? Object.keys(v.counts).map(Number);
+  const order = v.order;
   const i = order.indexOf(from);
   const len = order.length;
   return order[(((i + dir * n) % len) + len) % len];
@@ -172,17 +165,15 @@ function stepFrom(v: SeatView, from: number, dir: 1 | -1, n = 1): number {
  * the next player can't follow beyond `sure`; `chain` an extra turn with a card to follow; `rev` turning play away;
  * `action`/`actionMany` an action card by itself (two players / more); `twin` playing one of a pair of the same number.
  */
-export const H = { sure: 0.3, starve: 40, starveNear: 40, chain: 10, keepWild: 1, rev: 40, danger: 2, plus4: 20, wild: 30, shed: 0.5, action: 12, actionMany: 4, twin: -4 };
+export const H = { sure: 0.3, starve: 40, starveNear: 40, chain: 10, rev: 40, danger: 2, plus4: 20, wild: 30, shed: 0.5, action: 12, actionMany: 4, twin: -4 };
 
 /** Hard: the Normal AI's rules of thumb, sharpened by what it has seen; see the file's head. */
 export function hardMove(v: SeatView, _ctx: AgentContext): Intent | null {
-  if (!v.myTurn || v.phase !== "playing") return null;
-  const cards = v.hand.filter((c) => v.playable.includes(c.id));
-  if (!cards.length) return v.canKeep ? KEEP : v.canDraw ? DRAW : null;
-  const order = v.order ?? Object.keys(v.counts).map(Number);
+  const cards = fitting(v);
+  if (!cards.length) return noCard(v);
+  const { order, dir } = v;
   const two = order.length === 2;
-  const dir = v.dir ?? 1;
-  const lacks = v.seen?.lacks ?? {};
+  const { lacks } = v.seen;
   const odds = oddsOf(unseen(v));
   const count = (seat: number) => v.counts[seat] ?? 7;
   const step = (from: number, d: 1 | -1, n = 1) => stepFrom(v, from, d, n);
@@ -202,8 +193,7 @@ export function hardMove(v: SeatView, _ctx: AgentContext): Intent | null {
   const score = (c: Card, col: Color): number => {
     const after = v.hand.filter((x) => x.id !== c.id);
     if (!after.length) return 1e6;
-    let d = dir;
-    if (c.k === "rev") d = (d * -1) as 1 | -1;
+    const d = (c.k === "rev" ? -dir : dir) as 1 | -1;
     const hits = c.k === "skip" || c.k === "+2" || c.k === "+4" || (c.k === "rev" && two);
     const victim = hits ? step(v.seat, d) : null;
     const mover = hits ? step(v.seat, d, 2) : step(v.seat, d);
@@ -234,7 +224,7 @@ export function hardMove(v: SeatView, _ctx: AgentContext): Intent | null {
     }
   const pick = best!;
   // A drawn wild is kept for later when nobody is close to going out.
-  if (H.keepWild && v.canKeep && isWild(pick.c) && v.hand.length > 3 && !order.some(danger)) return KEEP;
+  if (v.canKeep && isWild(pick.c) && v.hand.length > 3 && !order.some(danger)) return KEEP;
   return play(pick.c, pick.col);
 }
 

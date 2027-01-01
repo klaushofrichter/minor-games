@@ -5,8 +5,10 @@ export const SPEEDS = { fast: 0.7, normal: 1, slow: 1.5 };
 
 export const FILL = { r: "#e5484d", y: "#f2b81c", g: "#2fa35b", b: "#2f7fe0" };
 const DARK = { r: "#9e1f24", y: "#a06d00", g: "#16683a", b: "#174f99" };
-const KINDS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "rev", "+2"]);
-const WILDS = new Set(["wild", "+4"]);
+export const NAMES = { r: "Red", y: "Yellow", g: "Green", b: "Blue" };
+const WILDS = ["wild", "+4"];
+/** Every kind of card, in the order a hand is sorted. */
+export const KINDS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "rev", "+2", ...WILDS];
 
 /** The symbol of a kind, centred at (0, 0) in a box about 40 wide, in `ink`. */
 function symbol(k, ink, big) {
@@ -34,12 +36,12 @@ const quarters = (r) => {
 export function cardFace(card, w, h, { color } = {}) {
   // A face can come from a phone's gesture on the board (games-service D-202): only known colours and kinds reach the
   // markup; anything else is drawn as the back.
-  if (!(card?.c === "w" ? WILDS.has(card.k) : Object.hasOwn(FILL, card?.c) && KINDS.has(card.k))) return cardBack(w, h);
+  if (!(card?.c === "w" ? WILDS.includes(card.k) : Object.hasOwn(FILL, card?.c) && KINDS.includes(card.k) && !WILDS.includes(card.k))) return cardBack(w, h);
   if (!Object.hasOwn(FILL, color)) color = undefined;
   const wild = card.c === "w";
   const fill = wild ? "#1d1d22" : FILL[card.c];
   const ink = wild ? "#fff" : FILL[card.c];
-  const label = wild ? (card.k === "+4" ? "Wild Draw Four" : "Wild") : `${{ r: "red", y: "yellow", g: "green", b: "blue" }[card.c]} ${card.k}`;
+  const label = wild ? (card.k === "+4" ? "Wild Draw Four" : "Wild") : `${NAMES[card.c].toLowerCase()} ${card.k}`;
   const centre = wild
     ? `<g transform="translate(50 75)">${quarters(card.k === "+4" ? 22 : 27)}${card.k === "+4" ? `<text x="0" y="44" text-anchor="middle" font-size="20" font-weight="900" font-family="system-ui,sans-serif" fill="#fff">+4</text>` : ""}</g>`
     : `<g transform="translate(50 76)">${symbol(card.k, ink, true)}</g>`;

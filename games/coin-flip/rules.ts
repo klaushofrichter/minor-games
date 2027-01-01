@@ -3,21 +3,24 @@ import { count, defineGame, leastAward, list, mostAward, type GameAward, type Ga
 type Guess = "heads" | "tails";
 
 interface State {
-  round: number;
   rounds: number;
   roundMs: number;
   active: number[]; // seats taking part
   guesses: Record<number, Guess>;
   scores: Record<number, number>;
   names: Record<number, string>;
-  lastFlip: Guess | null;
+  /** The coin of every round flipped so far: the round being played, the last flip and the end follow from it. */
   history: Guess[];
-  done: boolean;
-  /** What each seat picked in the last flipped round (null: no pick in time; absent: joined since), shown on the board (D-091). */
-  lastGuesses: Record<number, Guess | null>;
-  /** Every pick per seat, for the statistics at the end. */
+  /** Every pick per seat (null: no pick in time; a seat is absent until its first flip), for the board (D-091) and the statistics. */
   picks: Record<number, (Guess | null)[]>;
 }
+
+const isDone = (s: State) => s.history.length >= s.rounds;
+/** The round being played; the last one once the game is over. */
+const roundOf = (s: State) => Math.min(s.history.length + 1, s.rounds);
+const lastFlip = (s: State) => s.history.at(-1) ?? null;
+/** What a seat picked in the last flipped round (null: no pick in time; undefined: joined since). */
+const lastGuess = (s: State, seat: number) => s.picks[seat]?.at(-1);
 
 function startRound(state: State, ctx: GameContext): State {
   if (state.roundMs > 0) ctx.setTimer("round", state.roundMs);
@@ -29,13 +32,11 @@ function flip(state: State, ctx: GameContext) {
   const result: Guess = ctx.random() < 0.5 ? "heads" : "tails";
   const scores = { ...state.scores };
   for (const seat of state.active) if (state.guesses[seat] === result) scores[seat] = (scores[seat] ?? 0) + 1;
-  const lastGuesses = Object.fromEntries(state.active.map((seat) => [seat, state.guesses[seat] ?? null]));
   const picks = { ...state.picks };
   for (const seat of state.active) picks[seat] = [...(picks[seat] ?? []), state.guesses[seat] ?? null];
-  const next: State = { ...state, scores, lastGuesses, picks, lastFlip: result, history: [...state.history, result], round: state.round + 1 };
-  const events = [{ name: "coinFlipped", data: { result, round: state.round } }];
-  if (next.round > next.rounds) return { state: { ...next, done: true }, events };
-  return { state: startRound(next, ctx), events };
+  const next: State = { ...state, scores, picks, history: [...state.history, result] };
+  const events = [{ name: "coinFlipped", data: { result, round: roundOf(state) } }];
+  return { state: isDone(next) ? next : startRound(next, ctx), events };
 }
 
 /** A seat's picks so far: how often heads and tails, and the heads share in whole percent (null before any pick). */
@@ -57,29 +58,30 @@ function allGuessed(state: State) {
 function describeStep(step: StepInfo<State>): StepDescription | null {
   const { before, after } = step;
   const flipped = after.history.length > before.history.length;
-  const round = Math.min(before.round, before.rounds);
+  const round = roundOf(before);
+  const coin = lastFlip(after);
   const flip = (): NonNullable<StepDescription["steps"]>[number] => {
-    const right = before.active.filter((s) => after.lastGuesses[s] === after.lastFlip).map((s) => after.names[s]);
-    const missed = before.active.filter((s) => after.lastGuesses[s] === null).map((s) => after.names[s]);
+    const right = before.active.filter((s) => lastGuess(after, s) === coin).map((s) => after.names[s]);
+    const missed = before.active.filter((s) => lastGuess(after, s) === null).map((s) => after.names[s]);
     return {
-      text: `Coin: ${after.lastFlip} · ${right.length ? `${list(right)} ${right.length === 1 ? "scores" : "score"}` : "nobody scores"}${missed.length ? ` · no guess from ${list(missed)}` : ""}`,
+      text: `Coin: ${coin} · ${right.length ? `${list(right)} ${right.length === 1 ? "scores" : "score"}` : "nobody scores"}${missed.length ? ` · no guess from ${list(missed)}` : ""}`,
       auto: true,
     };
   };
   const scores = (seat: number | null) => (seat === null ? null : (after.scores[seat] ?? 0));
-  const picks = () => ({ picks: Object.fromEntries(before.active.map((s) => [after.names[s], after.lastGuesses[s] ?? "none"])) });
+  const picks = () => ({ picks: Object.fromEntries(before.active.map((s) => [after.names[s], lastGuess(after, s) ?? "none"])) });
   if (step.kind === "intent") {
     const g = String(step.intent?.payload ?? "");
     return {
       text: step.accepted ? `guesses ${g}` : `tries to guess ${g || "nothing"}`,
-      columns: { round, guess: step.accepted ? g : null, coin: flipped ? after.lastFlip : null, score: scores(step.seat) },
+      columns: { round, guess: step.accepted ? g : null, coin: flipped ? coin : null, score: scores(step.seat) },
       ...(flipped ? { steps: [flip()], details: picks() } : {}),
     };
   }
   if (step.kind === "timer" && flipped) {
     return {
       text: `Time is up in round ${round}`,
-      columns: { round, guess: null, coin: after.lastFlip, score: null },
+      columns: { round, guess: null, coin, score: null },
       steps: [flip()],
       details: picks(),
     };
@@ -91,24 +93,20 @@ export default defineGame<State>({
   setup(ctx, settings) {
     const seats = ctx.seats.map((s) => s.seat);
     const state: State = {
-      round: 1,
       rounds: Number(settings.rounds ?? 3),
       roundMs: Number(settings.roundSeconds ?? 15) * 1000,
       active: seats,
       guesses: {},
       scores: Object.fromEntries(seats.map((s) => [s, 0])),
       names: Object.fromEntries(ctx.seats.map((s) => [s.seat, s.name])),
-      lastFlip: null,
       history: [],
-      done: false,
-      lastGuesses: {},
       picks: {},
     };
     return startRound(state, ctx);
   },
 
   onIntent(state, seat, intent, ctx) {
-    if (state.done) return { reject: "game over" };
+    if (isDone(state)) return { reject: "game over" };
     if (intent.name !== "guess") return { reject: `unknown intent ${intent.name}` };
     if (!state.active.includes(seat)) return { reject: "not playing" };
     const g = intent.payload;
@@ -124,7 +122,7 @@ export default defineGame<State>({
   },
 
   onTimer(state, id, ctx) {
-    if (id !== "round" || state.done) return { state };
+    if (id !== "round" || isDone(state)) return { state };
     return flip(state, ctx);
   },
 
@@ -147,21 +145,21 @@ export default defineGame<State>({
 
   view(state, seat) {
     return {
-      round: Math.min(state.round, state.rounds),
+      round: roundOf(state),
       rounds: state.rounds,
       roundMs: state.roundMs,
       myGuess: state.guesses[seat] ?? null,
       myScore: state.scores[seat] ?? 0,
-      lastFlip: state.lastFlip,
-      myLastGuess: state.lastGuesses[seat],
+      lastFlip: lastFlip(state),
+      myLastGuess: lastGuess(state, seat),
       flipped: state.history.length,
-      done: state.done,
+      done: isDone(state),
     };
   },
 
   boardView(state) {
     return {
-      round: Math.min(state.round, state.rounds),
+      round: roundOf(state),
       rounds: state.rounds,
       roundMs: state.roundMs,
       flipped: state.history.length, // rounds flipped so far
@@ -170,16 +168,16 @@ export default defineGame<State>({
         name: state.names[s],
         score: state.scores[s] ?? 0,
         hasGuessed: state.guesses[s] !== undefined, // never which way, until the flip
-        lastGuess: state.lastGuesses[s],
+        lastGuess: lastGuess(state, s),
         ...stats(state, s),
       })),
-      lastFlip: state.lastFlip,
-      done: state.done,
+      lastFlip: lastFlip(state),
+      done: isDone(state),
     };
   },
 
   isOver(state) {
-    if (!state.done) return null;
+    if (!isDone(state)) return null;
     const best = Math.max(...state.active.map((s) => state.scores[s] ?? 0), 0);
     const winners = state.active.filter((s) => best > 0 && (state.scores[s] ?? 0) === best).map((s) => state.names[s]);
     return {

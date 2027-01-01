@@ -4,14 +4,13 @@
 // from the draw pile to the player. A player down to one card gets a "Last card!" next to their plate, with a sound.
 import { esc, playSound, remainingMs, seatPlates, useStyles } from "/shared/board-kit.js";
 import { slingBoard } from "/shared/sling.js";
-import { cardBack, cardFace, FILL, SPEEDS } from "/games/last-card/assets/cards.js";
+import { cardBack, cardFace, FILL, NAMES, SPEEDS } from "/games/last-card/assets/cards.js";
 import { SOUNDS } from "/games/last-card/assets/sounds.js";
 import { clockwise, upsideDownAmbiguous } from "/games/last-card/assets/table.js";
 
 const CW = 128, CH = 192;
 const PILE = { x: 1030, y: 530 };
 const DRAW = { x: 810, y: 530 };
-const NAMES = { r: "Red", y: "Yellow", g: "Green", b: "Blue" };
 
 export function mount(root, ctx) {
   useStyles("/games/last-card/board.css");
@@ -80,7 +79,7 @@ export function mount(root, ctx) {
     const bar = p.querySelector(".lc-bar i"), words = p.querySelector(".lc-wait");
     const tick = () => {
       const ms = remainingMs(info, "next");
-      bar.style.width = `${((ms === null ? 0 : Math.max(0, Math.min(1, ms / (v.roundMs ?? 12000)))) * 100).toFixed(1)}%`;
+      bar.style.width = `${((ms === null ? 0 : Math.max(0, Math.min(1, ms / v.roundMs))) * 100).toFixed(1)}%`;
       words.textContent = `Next round in ${ms === null ? "a moment" : `${Math.ceil(ms / 1000)} s`}`;
     };
     tick();
