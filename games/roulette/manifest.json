@@ -1,0 +1,116 @@
+{
+  "id": "roulette",
+  "name": "Roulette",
+  "version": "2026.12.31.1",
+  "sdk": "^0.1",
+  "description": "European single-zero roulette. Everyone bets at once from their phone, then the wheel spins. Points only, no real-world value.",
+  "players": {
+    "min": 1,
+    "max": 6
+  },
+  "turnModel": "simultaneous",
+  "seatLayouts": [
+    2,
+    4,
+    6
+  ],
+  "edges": [
+    "north",
+    "south",
+    "east",
+    "west"
+  ],
+  "seatConstraints": null,
+  "dynamicPlayers": true,
+  "saveGame": false,
+  "settings": [
+    {
+      "key": "rounds",
+      "type": "int",
+      "min": 1,
+      "max": 50,
+      "default": 10,
+      "label": "Spins"
+    },
+    {
+      "key": "startPoints",
+      "type": "int",
+      "min": 100,
+      "max": 100000,
+      "default": 1000,
+      "label": "Starting points"
+    },
+    {
+      "key": "minBet",
+      "type": "int",
+      "min": 1,
+      "max": 1000,
+      "default": 10,
+      "label": "Minimum bet"
+    },
+    {
+      "key": "maxBet",
+      "type": "int",
+      "min": 10,
+      "max": 100000,
+      "default": 1000,
+      "label": "Maximum bet per spot"
+    },
+    {
+      "key": "bettingSeconds",
+      "type": "int",
+      "min": 5,
+      "max": 120,
+      "default": 25,
+      "label": "Seconds to bet"
+    },
+    {
+      "key": "resultSeconds",
+      "type": "int",
+      "min": 2,
+      "max": 30,
+      "default": 7,
+      "label": "Seconds to show the result"
+    }
+  ],
+  "ai": {
+    "supported": true,
+    "options": [
+      {
+        "key": "character",
+        "type": "enum",
+        "values": [
+          "conservative",
+          "aggressive",
+          "erratic"
+        ],
+        "default": "conservative",
+        "label": "Character",
+        "labels": { "conservative": "Conservative", "aggressive": "Aggressive", "erratic": "Erratic" },
+        "hints": {
+          "conservative": "One small bet a round, mostly on red, black, odd or even.",
+          "aggressive": "Three bigger bets, often on numbers.",
+          "erratic": "Anything goes: up to four bets, small or large."
+        }
+      }
+    ],
+    "hostConfig": []
+  },
+  "simulation": {
+    "supported": true,
+    "headless": true
+  },
+  "remoteBoardControl": true,
+  "lobbyButton": "bottom-right",
+  "deck": {
+    "minWidth": 320,
+    "orientation": "portrait"
+  },
+  "permissions": [],
+  "poster": {
+    "wide": "assets/lobby/wide.webp",
+    "square": "assets/lobby/square.webp",
+    "card": "assets/lobby/card.webp",
+    "tagline": "Place your bets: the wheel is already turning."
+  }
+}

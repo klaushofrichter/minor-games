@@ -28,6 +28,9 @@ Games here:
 - **Coin Flip** (1–8 players, everyone guesses heads or tails, then the coin flips). The smallest complete game for Game
   Table, in about 400 lines, and the one to read or copy first when you write your own: simultaneous turns, timers,
   statistics, players joining during the game (M-005).
+- **Roulette** (1–6 players, European roulette with a single zero). Everybody bets at once on the phone, then the wheel
+  spins; points only. AI players with three characters, people may join during the game. A built-in game until Casino
+  took its place, at a large table for eight (M-007).
 
 ## How a game gets onto a table
 
