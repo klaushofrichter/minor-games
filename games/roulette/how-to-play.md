@@ -20,7 +20,7 @@ This is European roulette with one zero. Everyone bets at the same time from the
 ## How a round works
 
 1. Betting opens and the countdown starts.
-2. Pick a chip size (10, 25, 50, 100, 250 or 500).
+2. Pick a chip size: the **Minimum bet**, or one of 10, 25, 50, 100, 250 and 500 above it.
 3. Tap a bet to put that chip on it. Tap again to add more. The points leave your balance right away.
 4. Tap **Clear** to take all your bets of this spin back.
 5. Tap **Done betting** when you are finished. With no bets the button says **Skip this spin**.
@@ -51,7 +51,7 @@ There are no split, corner or other combination bets.
 
 ### Limits
 
-- Each bet must be at least the **Minimum bet**. Chips below it, or above the maximum, are hidden.
+- Each bet must be at least the **Minimum bet**. Your phone offers a chip of exactly that size, and no chips below it or above the maximum.
 - The total on one spot in one spin cannot go over **Maximum bet per spot**.
 - You cannot bet more points than you have.
 

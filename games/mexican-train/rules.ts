@@ -470,6 +470,8 @@ function publicView(s: State) {
     engine: engineOf(s.round),
     turn: s.turn,
     pending: s.pending,
+    /** The player on turn is in their opening run: only their own train is open to them. */
+    inRun: s.phase === "playing" && inRun(s, s.turn),
     turnMs: s.turnMs,
     roundMs: s.roundMs,
     boneyard: s.boneyard.length,
@@ -483,7 +485,7 @@ function publicView(s: State) {
   };
 }
 
-export type SeatView = ReturnType<typeof publicView> & { seat: number; hand: Tile[]; moves: Move[]; canDraw: boolean; canDone: boolean; inRun: boolean; myTurn: boolean };
+export type SeatView = ReturnType<typeof publicView> & { seat: number; hand: Tile[]; moves: Move[]; canDraw: boolean; canDone: boolean; myTurn: boolean };
 
 function viewFor(s: State, seat: number): SeatView {
   const p = s.players[seat];

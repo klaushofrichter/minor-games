@@ -45,6 +45,7 @@ export function mount(root, ctx) {
   // ---------- the colour of a wild card ----------
   let pickFor = null; // the wild card the colour is for
   function pickColor(id) {
+    picked(null); // one choice at a time: an earlier wild card goes back to the hand
     pickFor = id;
     $(".lcd-pick").hidden = false;
     return new Promise((resolve) => (picking = resolve));
@@ -180,11 +181,12 @@ export function mount(root, ctx) {
   }
 
   // The hand fills the space it has: lay it out again when that changes (the styles arriving, turning the phone).
-  let lastH = 0;
+  // (Height and width: on a short phone the height is the same either way it is held, M-008.)
+  let lastSize = "";
   const resized = new ResizeObserver(() => {
-    const h = $(".lcd").clientHeight;
-    if (h === lastH || !view || sling.busy() || picking) return;
-    lastH = h;
+    const size = `${$(".lcd").clientWidth}x${$(".lcd").clientHeight}`;
+    if (size === lastSize || !view || sling.busy() || picking) return;
+    lastSize = size;
     render();
   });
   resized.observe($(".lcd"));
@@ -208,7 +210,17 @@ export function mount(root, ctx) {
     if (!view.playable.includes(Number(id))) return; // the sling bounces it back and says why
     tapped(t.el, id);
   }, { capture: true, signal: off.signal });
+  let tapping = false; // one tapped card at a time: a second tap meanwhile would play another card
   async function tapped(el, id) {
+    if (tapping || picking) return;
+    tapping = true;
+    try {
+      await rise(el, id);
+    } finally {
+      tapping = false;
+    }
+  }
+  async function rise(el, id) {
     const box = $(".lcd").getBoundingClientRect(), r = el.getBoundingClientRect();
     const up = el.animate([{ transform: "none" }, { transform: `translateY(${box.top - r.bottom - 10}px)` }], { duration: 260 * speed(), easing: "cubic-bezier(.4,0,.8,.6)", fill: "forwards" });
     await up.finished.catch(() => {});

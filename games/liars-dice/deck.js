@@ -116,10 +116,12 @@ export function mount(root, ctx) {
         : `${esc(name(v.turn))} is thinking…`;
 
       // The cup: real dice while you have them; during the reveal, the ones that counted are lit.
+      // (The cup as it was at the call: the loser's own dice have one fewer by then, M-008.)
       const face = v.reveal?.bid.face;
-      $(".ld-cup").innerHTML = v.out
+      const cup = v.reveal?.cups[v.seat] ?? (v.out ? null : v.myDice);
+      $(".ld-cup").innerHTML = !cup
         ? `<span class="muted">Watch the board: you can still see every reveal there.</span>`
-        : v.myDice.map((d) => die(d, { size: 46, hl: face !== undefined && counts(d, face, v.onesWild), wild: v.onesWild && d === 1 })).join("");
+        : cup.map((d) => die(d, { size: 46, hl: face !== undefined && counts(d, face, v.onesWild), wild: v.onesWild && d === 1 })).join("");
       $(".ld-cupnote").textContent = v.out ? "" : v.onesWild ? "Ones are wild: they count as any face." : "";
 
       const b = v.reveal?.bid ?? v.bid;

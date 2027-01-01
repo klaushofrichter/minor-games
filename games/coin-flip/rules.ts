@@ -13,7 +13,7 @@ interface State {
   lastFlip: Guess | null;
   history: Guess[];
   done: boolean;
-  /** What each seat picked in the last flipped round (null: no pick in time), shown on the board (D-091). */
+  /** What each seat picked in the last flipped round (null: no pick in time; absent: joined since), shown on the board (D-091). */
   lastGuesses: Record<number, Guess | null>;
   /** Every pick per seat, for the statistics at the end. */
   picks: Record<number, (Guess | null)[]>;
@@ -153,7 +153,7 @@ export default defineGame<State>({
       myGuess: state.guesses[seat] ?? null,
       myScore: state.scores[seat] ?? 0,
       lastFlip: state.lastFlip,
-      myLastGuess: state.lastGuesses[seat] ?? null,
+      myLastGuess: state.lastGuesses[seat],
       flipped: state.history.length,
       done: state.done,
     };
@@ -170,7 +170,7 @@ export default defineGame<State>({
         name: state.names[s],
         score: state.scores[s] ?? 0,
         hasGuessed: state.guesses[s] !== undefined, // never which way, until the flip
-        lastGuess: state.lastGuesses[s] ?? null,
+        lastGuess: state.lastGuesses[s],
         ...stats(state, s),
       })),
       lastFlip: state.lastFlip,
@@ -181,7 +181,7 @@ export default defineGame<State>({
   isOver(state) {
     if (!state.done) return null;
     const best = Math.max(...state.active.map((s) => state.scores[s] ?? 0), 0);
-    const winners = state.active.filter((s) => (state.scores[s] ?? 0) === best).map((s) => state.names[s]);
+    const winners = state.active.filter((s) => best > 0 && (state.scores[s] ?? 0) === best).map((s) => state.names[s]);
     return {
       text:
         best === 0 ? "Nobody guessed right."

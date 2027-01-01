@@ -148,6 +148,7 @@ export function mount(root, ctx) {
     track(
       sling.fly(seat, { id: String(card.id), item: card, to: { x: PILE.x + card.dx, y: PILE.y + card.dy, angle: facing(seat) + card.angle } }).then(() => {
         landing.delete(card.id);
+        if (gone) return; // the game was ended while the card flew
         renderPile();
         sound("land");
         if (card.c === "w") sound("wild");
@@ -179,7 +180,7 @@ export function mount(root, ctx) {
       box.classList.toggle("ccw", !clockwise(v.order, i.seatPositions ?? [], v.dir));
       seatPlates(box, i, (seat) => `${v.totals[seat] ?? 0} pts`, { active: v.phase === "playing" ? v.turn : null });
       renderFans();
-      $(".lc-left").textContent = `${v.drawPile} cards`;
+      $(".lc-left").textContent = `${v.drawPile} ${v.drawPile === 1 ? "card" : "cards"}`;
       // A forced draw waits for the card that forced it to land.
       const landingMs = 700 * speed();
       let afterPlay = 0;

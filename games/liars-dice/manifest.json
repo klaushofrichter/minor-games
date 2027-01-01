@@ -1,7 +1,7 @@
 {
   "id": "liars-dice",
   "name": "Liar's Dice",
-  "version": "2026.12.29.1",
+  "version": "2027.01.01.1",
   "sdk": "^0.1",
   "description": "Everyone rolls in secret under their phone. Bid how many dice of a face are on the table, or call the last bid a lie. Lose a die when you are wrong; the last player with dice wins.",
   "players": {

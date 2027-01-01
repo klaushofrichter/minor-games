@@ -156,6 +156,21 @@ describe("what the table has seen", () => {
     // The pile seen: every card on the discard pile.
     expect((rt.view(b) as SeatView).seen!.pile).toMatchObject({ r7: 1, r3: 1, "r+2": 1, r5: 1 });
   });
+
+  it("forgets what a player lacked when their time runs out with a drawn card that fits, as when they keep it (M-008)", () => {
+    for (const how of ["keep", "time"]) {
+      const { rt, state, clock }: any = start(game, 3, { ...quiet, turnSeconds: 10 }, 3);
+      const [a, b] = state().order;
+      const p = state() as State;
+      rt.state = { ...p, players: { ...p.players, [a]: { ...p.players[a], hand: [card("b", "1"), card("y", "4")] } }, discard: [onPile(card("r", "7"))], color: "r", turn: a, drewId: null, drawPile: [card("g", "2"), card("r", "9")] };
+      rt.submit(a, { name: "draw", payload: null }, "human");
+      expect((rt.view(b) as SeatView).seen!.lacks[a], how).toEqual({ r: 1, w: 1 });
+      if (how === "keep") rt.submit(a, { name: "keep", payload: null }, "human");
+      else clock.advance();
+      expect(state().turn, how).toBe(b);
+      expect((rt.view(b) as SeatView).seen!.lacks[a], how).toEqual({});
+    }
+  });
 });
 
 const step = (s: State, from: number) => s.order[(s.order.indexOf(from) + s.dir + s.order.length) % s.order.length];

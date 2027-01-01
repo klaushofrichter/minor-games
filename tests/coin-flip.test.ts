@@ -54,6 +54,21 @@ describe("Coin Flip", () => {
     expect(replaysExactly(game, rt)).toBe(true);
   });
 
+  it("names no winner when nobody guessed right (M-008)", () => {
+    const { rt, clock } = start(game, 2, { rounds: 1, roundSeconds: 5 });
+    clock.advance(); // nobody picked
+    expect(rt.summary!.text).toBe("Nobody guessed right.");
+    expect((rt.summary!.highlights as any).winners).toEqual([]);
+  });
+
+  it("tells a player who joined since the last flip from one who missed it (M-008)", () => {
+    const { rt } = start(game, 1, { rounds: 3, roundSeconds: 0 });
+    guess(rt, 0, "heads");
+    rt.seatJoined({ seat: 1, playerId: "p1", name: "Ben", kind: "human" });
+    expect((rt.view(1) as any).myLastGuess).toBeUndefined();
+    expect((rt.boardView() as any).seats.map((s: any) => s.lastGuess)).toEqual(["heads", undefined]);
+  });
+
   it("counts the time to guess in seconds", () => {
     const fresh = start(game, 1, { rounds: 1, roundSeconds: 10 });
     expect((fresh.rt.state as any).roundMs).toBe(10_000);
