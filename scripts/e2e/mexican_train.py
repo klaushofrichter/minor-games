@@ -145,7 +145,7 @@ def main():
             assert st["phase"] == "finished", f"the game did not finish (phase {st['phase']})"
             assert seen_result, "the scores after round 1 were never shown"
             summary = st["summary"]["text"]
-            assert "with" in summary and "points" in summary, summary
+            assert "with" in summary and "point" in summary, summary
             time.sleep(0.8)
             shot(board, "board-final")
             browser.close()

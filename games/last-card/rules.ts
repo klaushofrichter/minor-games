@@ -150,7 +150,6 @@ function armTurn(s: State, ctx: GameContext) {
   if (s.turnMs > 0 && s.phase === "playing") ctx.setTimer("turn", s.turnMs);
 }
 
-/** Take n cards from the draw pile, turning the discards (all but the top card) over into it when it runs out. */
 /**
  * The random numbers for one shuffle: with a seed, a stream of its own for the round and the turn-over (`n`, 0 for the
  * deal), so the same seed gives the same cards whatever was played; without one, the table's (`ctx.random`).
@@ -159,6 +158,7 @@ export function shuffleRandom(s: Pick<State, "seed">, round: number, n: number, 
   return s.seed ? createRng((s.seed * 1009 + round * 101 + n) >>> 0) : ctx.random;
 }
 
+/** Take n cards from the draw pile, turning the discards (all but the top card) over into it when it runs out. */
 function take(s: State, n: number, ctx: GameContext, events: Events): Card[] {
   const got: Card[] = [];
   for (let i = 0; i < n; i++) {
@@ -328,6 +328,9 @@ function forget(s: State, seat: number, keys: (Color | "w")[]): State["lacks"] {
   return { ...s.lacks, [seat]: next };
 }
 
+/** The player on turn keeps the card they drew, which fits: they no longer lack the colour to play, or a wild. */
+const keep = (s: State, seat: number, ctx: GameContext): State => advance({ ...s, lacks: forget(s, seat, [s.color, "w"]) }, ctx);
+
 /** A player took n unseen cards: each could be what they lacked. */
 function taken(s: State, seat: number, n: number): State["lacks"] {
   const now = s.lacks?.[seat];
@@ -433,7 +436,7 @@ export default defineGame<State>({
       if (s.phase !== "playing" || s.turn !== seat) return { reject: "Wait for your turn" };
       if (s.drewId === null) return { reject: "Draw a card first" };
       const events: Events = [{ name: "passed", data: { seat, kept: true } }];
-      return { state: advance({ ...s, lacks: forget(s, seat, [s.color, "w"]) }, ctx), events };
+      return { state: keep(s, seat, ctx), events };
     }
     return { reject: `unknown move ${intent.name}` };
   },
@@ -442,7 +445,7 @@ export default defineGame<State>({
     if (id === "turn" && s.phase === "playing") {
       // Out of time: the table plays what the AI would, or draws (and keeps).
       const seat = s.turn;
-      if (s.drewId !== null) return { state: advance(s, ctx), events: [{ name: "passed", data: { seat, kept: true, auto: true } }] };
+      if (s.drewId !== null) return { state: keep(s, seat, ctx), events: [{ name: "passed", data: { seat, kept: true, auto: true } }] };
       const m = chooseMove(viewFor(s, seat));
       if (m?.name === "play") {
         const r = play(s, seat, (m.payload as { id: number }).id, (m.payload as { color?: Color }).color, ctx, true);
@@ -450,7 +453,7 @@ export default defineGame<State>({
       }
       const r = draw(s, seat, ctx, true);
       if (!("state" in r)) return { state: s };
-      if (r.state.drewId !== null) return { state: advance({ ...r.state, lacks: forget(r.state, seat, [r.state.color, "w"]) }, ctx), events: [...r.events, { name: "passed", data: { seat, kept: true, auto: true } }] };
+      if (r.state.drewId !== null) return { state: keep(r.state, seat, ctx), events: [...r.events, { name: "passed", data: { seat, kept: true, auto: true } }] };
       return r;
     }
     if (id === "next" && s.phase === "roundOver") {

@@ -42,7 +42,8 @@ export function mount(root, ctx) {
     $(".mtd-status").classList.toggle("go", !!v.myTurn);
 
     // Trains: on your turn the ones you may use; otherwise every open train, to plan ahead.
-    const open = v.trains.filter((t) => (v.pending ? t.id === v.pending : t.owner === v.seat || t.owner === null || t.marker));
+    // (In an opening run that is your own train only.)
+    const open = v.trains.filter((t) => (v.pending ? t.id === v.pending : t.owner === v.seat || (!v.inRun && (t.owner === null || t.marker))));
     const targets = picked ? movesFor(picked).map((m) => m.train) : [];
     $(".mtd-trains").innerHTML = open
       .map((t) => `<button type="button" class="mtd-train ${targets.includes(t.id) ? "hit" : picked ? "dim" : ""}" data-train="${esc(t.id)}" style="--c:${colorOf(t)}" ${v.myTurn ? "" : "disabled"}>

@@ -2,18 +2,19 @@
 // loop (as scripts/soak.ts does) and reports, from every round's end, the tiles on the players' own trains, on the
 // Mexican train, the longest train of the round and all tiles on the board. The board's layout is sized from this.
 // Usage: node scripts/train-lengths.ts [gamesPerPlayerCount] [--json out.json]
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadGames } from "../.games-service/apps/table-host/src/games.ts";
 import { LogStore } from "../.games-service/apps/table-host/src/logs.ts";
 import { runSimulation } from "../.games-service/apps/table-host/src/simulation.ts";
 
-const perCount = Number(process.argv[2] ?? 200);
+const perCount = Number(/^\d+$/.test(process.argv[2] ?? "") ? process.argv[2] : 200);
 const jsonOut = process.argv.includes("--json") ? process.argv[process.argv.indexOf("--json") + 1] : null;
 const game = (await loadGames(join(import.meta.dirname, "..", "games"))).get("mexican-train");
 if (!game) throw new Error("mexican-train did not load");
-const logs = new LogStore(await mkdtemp(join(tmpdir(), "train-lengths-")));
+const tmp = await mkdtemp(join(tmpdir(), "train-lengths-"));
+const logs = new LogStore(tmp);
 
 const pct = (xs: number[], p: number) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -45,4 +46,5 @@ for (let players = 2; players <= 8; players++) {
   out[players] = { rounds: longest.length, own: o, mexican: m, longest: l, total: t };
   console.log(`${String(players).padStart(7)}  ${String(longest.length).padStart(6)}  | ${[o.mean, o.p50, o.p90, o.p99, o.max].map((x) => String(x).padStart(4)).join(" ")}           | ${[m.mean, m.p90, m.p99, m.max].map((x) => String(x).padStart(4)).join(" ")}        | ${[l.p50, l.p90, l.p99, l.max].map((x) => String(x).padStart(4)).join(" ")}                  | ${String(t.p99).padStart(4)} ${String(t.max).padStart(4)}`);
 }
+await rm(tmp, { recursive: true, force: true });
 if (jsonOut) await writeFile(jsonOut, JSON.stringify(out, null, 2));

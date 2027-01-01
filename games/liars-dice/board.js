@@ -20,6 +20,7 @@ export function mount(root, ctx) {
   const center = box.querySelector(".ld-center");
   let info = null;
   let view = null;
+  let opened = false; // the first round's dice have rattled
 
   const name = (seat) => view?.players.find((p) => p.seat === seat)?.name ?? "?";
 
@@ -100,7 +101,10 @@ export function mount(root, ctx) {
       view = v;
       center.style.transform = `translate(-50%,-50%) rotate(${i.rotation}deg)`;
       draw();
-      if (events.some((e) => e.name === "round") || (events.length === 0 && v.round === 1 && v.bids.length === 0 && !v.reveal)) playSound(info, "ld-shake", (c, t, o) => shakeSound(c, t, o, ping));
+      // The first round comes without an event, once: the board is also updated when a phone comes back or it is turned.
+      const opening = !opened && v.round === 1 && !v.bids.length && !v.reveal;
+      opened = true;
+      if (opening || events.some((e) => e.name === "round")) playSound(info, "ld-shake", (c, t, o) => shakeSound(c, t, o, ping));
       if (events.some((e) => e.name === "called")) {
         playSound(info, "ld-reveal", (c, t, o) => revealSound(c, t, o, ping));
         requestAnimationFrame(() => center.querySelectorAll(".ld-cup .ld-die").forEach((el, k) => el.animate([{ transform: "translateY(-30px) rotate(-20deg)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, delay: k * 25, easing: "cubic-bezier(.2,.8,.3,1.2)", fill: "backwards" })));

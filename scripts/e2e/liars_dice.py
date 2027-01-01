@@ -4,7 +4,7 @@ smallest supported size, 320 x 568) play a whole game by tapping, against an AI 
 Checks on the way:
   - no browser console error or uncaught exception, on the board or any phone;
   - while bidding, the board shows no cup and each phone shows only its own five dice;
-  - after a call, the board shows every cup;
+  - after a call, the board shows every cup, and each phone its own as it was at the call;
   - the phone layout rules of games-service (D-065): no sideways scrolling, nothing sticking out of its card,
     buttons at least 40 px high, and on your turn the Bid and Liar! buttons on screen without scrolling;
   - the game ends with a summary on the board.
@@ -103,6 +103,9 @@ def main():
                 if not seen_reveal and board.locator(".ld-cup").count():
                     seen_reveal = True
                     time.sleep(0.5)
+                    for d in decks:  # the loser's too: a cup shows the dice of the call (M-008)
+                        n = d.locator(".ld-cup .ld-die").count()
+                        assert n == 2, f"{d.label} shows {n} dice in the reveal, expected the 2 they called with"
                     shot(board, "board-reveal")
                     for d in decks:
                         check(d, f"{d.label} in the reveal")

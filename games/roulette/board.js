@@ -286,11 +286,15 @@ export function mount(root) {
     for (const list of Object.values(perCell)) {
       list.forEach((b, k) => {
         const c = cellFor(b);
-        const cols = Math.max(1, Math.floor(c.w / 34));
+        // Side by side where they fit (a number holds two), and rows that close up rather than reach into the next cell:
+        // a chip there would read as a bet on another number (M-008).
+        const cols = Math.max(1, Math.floor(c.w / 33)), rows = Math.ceil(list.length / cols);
         const cx = c.x + c.w / 2 + ((k % cols) - (Math.min(list.length, cols) - 1) / 2) * 30;
         const inside = b.type === "straight" || b.type === "red" || b.type === "black";
-        const baseY = inside ? c.y + c.h / 2 : c.y + c.h - 22;
-        const cy = baseY + (Math.floor(k / cols) - (Math.ceil(list.length / cols) - 1) / 2) * 28;
+        const room = c.h - (inside ? 0 : 30) - 36; // outside cells have their words at the top
+        const gap = rows > 1 ? Math.min(28, room / (rows - 1)) : 0;
+        const baseY = inside ? c.y + c.h / 2 : rows > 1 ? c.y + c.h - 18 - ((rows - 1) * gap) / 2 : c.y + c.h - 22;
+        const cy = baseY + (Math.floor(k / cols) - (rows - 1) / 2) * gap;
         // The outer group places the chip; the inner one drops in. A CSS animation of `transform` on the placed group
         // would replace its position, and every chip would sit in the layout's corner.
         const id = `${b.seat}:${cellKey(b)}:${b.amount}:${k}`;
@@ -359,6 +363,7 @@ export function mount(root) {
           box.querySelector(".rl-msg").innerHTML = `${last.number} <span style="color:${last.color === "red" ? "#e0544a" : last.color === "green" ? "#3fbf7f" : "#cfcfcf"}">${last.color}</span>`;
           markWinners(last.number);
           renderHistory(history);
+          plates();
         };
         revealTimer = setTimeout(revealNow, events.some((e) => e.name === "wheelSpun") ? 5200 : 0);
       } else if (v.phase === "betting") {
@@ -370,14 +375,7 @@ export function mount(root) {
         renderHistory(v.history);
       }
 
-      const players = Object.fromEntries(v.seats.map((s) => [s.seat, s]));
-      seatPlates(root, i, (seat) => {
-        const s = players[seat];
-        if (!s) return "joins next spin";
-        const res = v.phase === "result" && v.last?.results?.[seat];
-        const net = res && res.staked ? ` · <b style="color:${res.net >= 0 ? "#7fd18b" : "#e8735f"}">${res.net >= 0 ? "+" : ""}${res.net}</b>` : "";
-        return `${s.balance} pts${s.staked && v.phase === "betting" ? ` · ${s.staked} on the table` : ""}${s.done && v.phase === "betting" ? " · done ✓" : ""}${net}`;
-      });
+      plates();
       // The hint is for people: an all-AI table (a test or simulation run) has nobody to tell. Its line keeps its
       // height either way, so the layout does not move when it comes and goes.
       const people = (i.players ?? []).some((p) => p.kind === "human" && p.seat !== null);
@@ -395,6 +393,21 @@ export function mount(root) {
       idleWaiters.splice(0).forEach((w) => w());
     },
   };
+
+  /** The seat plates. Until the wheel has stopped they show the points without the winnings, so they don't tell the
+   *  number before the wheel does (M-008). */
+  function plates() {
+    const v = view;
+    const players = Object.fromEntries(v.seats.map((s) => [s.seat, s]));
+    seatPlates(root, info, (seat) => {
+      const s = players[seat];
+      if (!s) return "joins next spin";
+      const res = v.phase === "result" && v.last?.results?.[seat];
+      if (res && pendingReveal) return `${s.balance - res.returned} pts${res.staked ? ` · ${res.staked} on the table` : ""}`;
+      const net = res && res.staked ? ` · <b style="color:${res.net >= 0 ? "#7fd18b" : "#e8735f"}">${res.net >= 0 ? "+" : ""}${res.net}</b>` : "";
+      return `${s.balance} pts${s.staked && v.phase === "betting" ? ` · ${s.staked} on the table` : ""}${s.done && v.phase === "betting" ? " · done ✓" : ""}${net}`;
+    });
+  }
 
   function renderHistory(h) {
     box.querySelector(".rl-history").innerHTML = h.map((n) => `<span class="${color(n)}">${n}</span>`).join("");

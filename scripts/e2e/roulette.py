@@ -5,6 +5,8 @@ Checks on the way:
   - no browser console error or uncaught exception, on the board or a phone;
   - the phone layout rules of games-service (D-065) while betting, with the result and on the result page;
   - every chip on a cell of its own on the board, in its player's colour, also one chosen in the lobby (D-106);
+  - the smallest bet allowed is a chip on the phone, lit at the start; a chip chosen lights up (M-008);
+  - while the wheel turns, neither the board's plates nor the phones' points tell the result (M-008);
   - the chips, the spin and the number have sounds (D-150);
   - the game ends with its table of statistics.
 
@@ -41,11 +43,13 @@ def main():
             T.a("POST", "/ai", {})
             mira = next(x for x in T.a("GET", "/state")["players"] if x["name"] == "Mira")
             T.a("POST", f"/players/{mira['id']}/color", {"color": "#9d6bf0"})
-            T.start_game(board, "roulette", decks, {"rounds": 2, "bettingSeconds": 60, "resultSeconds": 8})
+            T.start_game(board, "roulette", decks, {"rounds": 2, "minBet": 20, "bettingSeconds": 60, "resultSeconds": 8})
             bets = [("100", ["[data-type=red]", "[data-type=straight][data-target='17']"]), ("50", ["[data-type=dozen][data-target='2']", "[data-type=odd]"]), ("25", ["[data-type=straight][data-target='0']", "[data-type=column][data-target='3']"])]
             for d, (chip, spots) in zip(decks, bets):
-                d.wait_for_selector(".rd-balance")
+                d.wait_for_selector("[data-chip]")
+                assert d.locator("[data-chip]").first.inner_text() == "20" and d.locator("[data-chip].on").all_inner_texts() == ["20"], d.locator(".rd-chips").inner_html()
                 d.click(f"[data-chip='{chip}']")
+                assert d.locator("[data-chip].on").all_inner_texts() == [chip], d.locator(".rd-chips").inner_html()
                 for s in spots:
                     d.click(s)
                 T.check(d, f"{d.label} betting")
@@ -64,6 +68,13 @@ def main():
             for d in decks:
                 d.click(".rd-done")
             wait(lambda: T.a("GET", "/game/board")["view"]["phase"] == "result", 10, "the wheel to spin")
+            for d, (chip, _) in zip(decks, bets):
+                d.wait_for_selector(".rd-spinning")
+                points = d.inner_text(".rd-balance")
+                plate = board.locator(f".kit-plate:has-text('{d.label}') .kit-extra").inner_text()
+                assert d.locator(".rd-spinning").count(), "the wheel stopped before the check was done"
+                left = 1000 - 2 * int(chip)
+                assert points == f"{left} pts" and plate == f"{left} pts · {2 * int(chip)} on the table", (d.label, points, plate)
             sounds = {"roulette-bet", "roulette-spin", "roulette-reveal"}
             wait(lambda: sounds <= set(board.evaluate("() => window.gameTableSounds ?? []")), 10, "the sounds of chips, spin and number")
             T.shot(board, "result")

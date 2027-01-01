@@ -99,7 +99,7 @@ export function mount(root, ctx = {}) {
     const lay = layout(view.trains, seatAt, heldScale ?? undefined);
     heldScale = lay.scale;
     const h = HALF * lay.scale;
-    const playable = (t) => view.phase === "playing" && (view.pending ? t.id === view.pending : t.owner === view.turn || t.owner === null || t.marker);
+    const playable = (t) => view.phase === "playing" && (view.pending ? t.id === view.pending : t.owner === view.turn || (!view.inRun && (t.owner === null || t.marker)));
     let s = `<defs><radialGradient id="mt-vig" cx="50%" cy="50%" r="62%"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient></defs>
       <rect width="${W}" height="${H}" fill="url(#mt-vig)"/>`;
     // Rails under every train; a light runs along the rails of the player on turn.

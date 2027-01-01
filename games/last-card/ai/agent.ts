@@ -68,7 +68,6 @@ export type Level = (typeof LEVEL_NAMES)[number];
 
 const isNumber = (k: Kind) => /^\d$/.test(k);
 const isWild = (c: Pick<Card, "c">) => c.c === "w";
-const points = (c: Pick<Card, "k">) => (c.k === "wild" || c.k === "+4" ? 50 : c.k === "skip" || c.k === "rev" || c.k === "+2" ? 20 : Number(c.k));
 const play = (c: Card, color?: Color): Intent => ({ name: "play", payload: { id: c.id, ...(c.c === "w" ? { color } : {}) } });
 const DRAW: Intent = { name: "draw", payload: null };
 const KEEP: Intent = { name: "keep", payload: null };
